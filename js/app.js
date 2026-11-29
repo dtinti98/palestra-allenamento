@@ -353,7 +353,7 @@ function renderHome() {
     startSession(sch, next, week);
   };
 }
-const rangeTxt = (e) => (e.range ? (e.range[0] === e.range[1] ? `${e.range[0]}` : e.range.join('–')) : `${e.reps ?? ''}`);
+const rangeTxt = (e) => (e.max ? 'max' : e.range ? (e.range[0] === e.range[1] ? `${e.range[0]}` : e.range.join('–')) : `${e.reps ?? ''}`);
 const dWeek = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' });
 // data in cui una giornata è stata fatta (solo per le sedute registrate nell'app)
 function doneDate(sch, week, g) {
@@ -598,7 +598,7 @@ function renderSession() {
 
   const hist = history(e, { exclude: sess.id });
   const lastH = hist[hist.length - 1];
-  const range = e.range ? (e.range[0] === e.range[1] ? `${e.range[0]}` : e.range.join('–')) : e.reps != null ? `${e.reps}` : 'rip.';
+  const range = e.max ? 'max' : e.range ? (e.range[0] === e.range[1] ? `${e.range[0]}` : e.range.join('–')) : e.reps != null ? `${e.reps}` : 'rip.';
   const grp = ssGroup(sch.id, sess.giorno, exs, sess.idx);
   const rest = grp ? ssRest(exs, grp) : restSeconds(e.recupero, e.range);
   const prim = musclesFor(e).primary, sec = musclesFor(e).secondary || [];
@@ -677,7 +677,7 @@ function renderSession() {
       save(); return;
     }
     if (act === 'reps+' || act === 'reps-') {
-      const base = s.reps ?? (e.range ? e.range[1] : e.reps) ?? 0;
+      const base = s.reps ?? (e.range ? e.range[1] : e.reps) ?? (e.max ? (rec.serie.filter((y) => y.fatto && y.reps != null).pop() || {}).reps : null) ?? 0;
       s.reps = Math.max(0, s.reps == null ? base : base + (act === 'reps+' ? 1 : -1));
       row.querySelector('[data-f=reps]').value = s.reps;
       save(); return;
@@ -723,7 +723,7 @@ function toggleSet(sess, e, rec, i, rest, exs) {
   if (isBw) s.zavorra = lv ?? 0; else s.carico = lv;
   if (!isBw && s.carico == null && e.tipoCarico !== 'free') { toast('Scrivi il carico della serie'); row.querySelector('[data-f=load]').focus(); return; }
   s.reps = rv ?? e.reps ?? (e.range ? e.range[1] : null); // vuoto = ripetizioni prescritte, come nel diario
-  if (s.reps == null) { toast('Scrivi le ripetizioni della serie'); row.querySelector('[data-f=reps]').focus(); return; }
+  if (s.reps == null) { toast(e.max ? 'Scrivi quante ripetizioni hai fatto' : 'Scrivi le ripetizioni della serie'); row.querySelector('[data-f=reps]').focus(); return; }
   if (isBw) { s.pesoCorporeo = sess.pesoCorporeo; s.carico = Math.round((sess.pesoCorporeo + (s.zavorra || 0)) * 100) / 100; }
   if (e.tipoCarico === 'free' && s.carico == null) s.carico = 0;
   s.fatto = true;
@@ -1010,7 +1010,7 @@ function renderExercise(key, from) {
   for (const { e, s } of ordered) {
     const hist = history(e);
     h += `<div class="section-title">${esc(e.nome)} · Scheda ${s.id}, giorno ${esc(e.giorno)}</div>`;
-    h += `<div class="card prev"><div class="muted" style="font-size:14px;margin-bottom:6px">${e.serie} × ${e.range ? (e.range[0] === e.range[1] ? e.range[0] : e.range.join('–')) : e.reps}${e.recupero ? ` · rec. ${esc(e.recupero)}` : ''}</div>`;
+    h += `<div class="card prev"><div class="muted" style="font-size:14px;margin-bottom:6px">${e.serie} × ${esc(rangeTxt(e))}${e.recupero ? ` · rec. ${esc(e.recupero)}` : ''}</div>`;
     if (hist.length) {
       const pts = hist.map((x) => ({ x: x.settimana, y: x.carico, label: `Sett. ${x.settimana}`, short: `S${x.settimana}` }));
       h += `<div class="chart">${chartSVG(pts)}</div>`;

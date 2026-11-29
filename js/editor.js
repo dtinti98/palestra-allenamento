@@ -45,7 +45,7 @@ const catItem = (S, key) => catalog(S).find((c) => c.key === key);
 // ---------------------------------------------------------------- bozza <-> scheda
 const mondayOf = (iso) => { const d = new Date(iso + 'T12:00:00Z'); return new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10); };
 const addDays = (iso, n) => new Date(Date.parse(iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-const rangeTxt = (e) => (e.range ? (e.range[0] === e.range[1] ? `${e.range[0]}` : `${e.range[0]}-${e.range[1]}`) : `${e.reps ?? ''}`);
+const rangeTxt = (e) => (e.max ? 'max' : e.range ? (e.range[0] === e.range[1] ? `${e.range[0]}` : `${e.range[0]}-${e.range[1]}`) : `${e.reps ?? ''}`);
 
 function toDraft(sch, S, dayName, ssLinks) {
   const giorni = [...new Set([...(sch.giorni || []), ...sch.esercizi.map((e) => e.giorno)])];
@@ -66,6 +66,7 @@ function newDraft(today) {
 }
 
 function parseReps(t) {
+  if (/^\s*max\s*$/i.test(String(t))) return { range: null, reps: null, max: true }; // a cedimento: si registra quante ne fai
   const m = String(t).match(/(\d+)\s*[-–]\s*(\d+)/);
   if (m) { const a = Math.min(+m[1], +m[2]), b = Math.max(+m[1], +m[2]); return { range: [a, b], reps: Math.round((a + b) / 2) }; }
   const n = parseInt(t, 10);
@@ -91,7 +92,7 @@ function fromDraft(d, old, S) {
         id: x.id || `u${Date.now().toString(36)}${n++}`, giorno: day.g, nome: String(x.nome || '').replace(/\s+/g, ' ').trim() || (cat ? cat.title : 'Esercizio'),
         illustrazione: x.key, serie: Math.max(1, Math.min(10, +x.serie || 3)),
         // ripetizioni di riferimento del diario: si tengono se il range non cambia
-        reps: prev && prev.range && pr.range.join() === prev.range.join() ? prev.reps : pr.reps, range: pr.range,
+        reps: pr.max ? null : prev && prev.range && pr.range.join() === prev.range.join() ? prev.reps : pr.reps, range: pr.range, max: !!pr.max,
         recupero: x.recupero || null, tipoCarico: x.tipoCarico || 'machine',
         gruppo: prev?.gruppo ?? (cat ? GRUPPO[cat.primary[0]] || null : null),
         note: prev ? (prev.note || '').replace(/Rec\.[^.]*\.\s*/, x.recupero ? `Rec. ${x.recupero}. ` : '') : String(x.note || '').trim(),
