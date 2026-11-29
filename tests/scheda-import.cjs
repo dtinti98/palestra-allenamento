@@ -44,12 +44,15 @@ const check = (cond, m) => (cond ? ok(m) : ko(m));
   x = parseSchedaJSON({ formato: 'palestra-scheda', versione: 1, scheda: { titolo: 'T', giorni: [{ nome: 'G', attrezzatura: ['Fasce', 'fasce', 'Corda per saltare'], esercizi: [{ esercizio: 'db_curl', ripetizioni: 10 }] }] } }, opts);
   check(x.ok && x.draft.giorni[0].attrezzatura.join() === 'fasce,Corda per saltare' && x.avvisi.some((a) => a.includes('voce libera')), 'attrezzatura: doppioni tolti, voce libera con avviso');
 
+  x = parseSchedaJSON(mini({ esercizio: 'pullup', serie: 4, ripetizioni: 'MAX' }), opts);
+  check(x.ok && x.draft.giorni[0].esercizi[0].reps === 'max', 'ripetizioni «max» (serie a cedimento)');
+
   console.log('\n===== errori');
   const err = (inp, frase, m) => { const e = parseSchedaJSON(inp, opts); check(!e.ok && e.errori.some((t) => t.includes(frase)), m + (e.ok ? ' (accettato)' : `: ${e.errori[0]}`)); };
   err('{ non json', 'JSON valido', 'testo non JSON');
   err({ formato: 'palestra-export' }, 'non è una scheda', 'file di un altro tipo');
   err(mini({ esercizio: 'inesistente', ripetizioni: 10 }), 'non è nel catalogo', 'id sconosciuto senza muscoli');
-  err(mini({ esercizio: 'db_curl', ripetizioni: 'max' }), 'ripetizioni', 'ripetizioni non numeriche');
+  err(mini({ esercizio: 'db_curl', ripetizioni: 'tante' }), 'ripetizioni', 'ripetizioni non numeriche');
   err(mini({ esercizio: 'db_curl', ripetizioni: 10, serie: 0 }), 'serie', 'serie fuori intervallo');
   err(mini({ esercizio: 'db_curl', ripetizioni: 10, tipoCarico: 'kg' }), 'tipoCarico', 'tipoCarico sconosciuto');
   err(mini({ esercizio: 'db_curl', ripetizioni: 10, recupero: 'poco' }), 'recupero', 'recupero illeggibile');

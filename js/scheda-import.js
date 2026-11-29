@@ -35,8 +35,9 @@ export function parseRecupero(v) {
   if ((m = t.match(/^(\d+)(?:m|min|′|')(?:(\d+)(?:s|sec|″|"|'')?)?$/))) return { sec: +m[1] * 60 + (+m[2] || 0) };
   return { err: true };
 }
-// "8-10", "8–10", "10", 10 -> "8-10" / "10"
+// "8-10", "8–10", "10", 10 -> "8-10" / "10"; "max", "MAX", "cedimento", "AMRAP" -> "max" (serie a cedimento)
 export function parseRipetizioni(v) {
+  if (typeof v === 'string' && /^\s*(max|massimo|cedimento|amrap)\s*$/i.test(v)) return 'max';
   if (typeof v === 'number') return Number.isInteger(v) && v > 0 && v <= 100 ? String(v) : null;
   const t = String(v ?? '').trim();
   let m = t.match(/^(\d+)\s*[-–—]\s*(\d+)$/);
@@ -137,7 +138,7 @@ export function parseSchedaJSON(input, opts = {}) {
       const serie = x.serie === undefined ? 3 : x.serie;
       if (!Number.isInteger(serie) || serie < 1 || serie > 10) errori.push(`${at} (${title}): "serie" deve essere un intero da 1 a 10.`);
       const reps = parseRipetizioni(x.ripetizioni);
-      if (!reps) errori.push(`${at} (${title}): "ripetizioni" deve essere un numero (10) o un intervallo ("8-10").`);
+      if (!reps) errori.push(`${at} (${title}): "ripetizioni" deve essere un numero (10), un intervallo ("8-10") o "max".`);
       const rec = parseRecupero(x.recupero);
       if (rec.err) errori.push(`${at} (${title}): "recupero" in secondi (es. 90) o come "2:30".`);
       let tipoCarico = x.tipoCarico;
