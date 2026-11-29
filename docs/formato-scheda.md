@@ -71,7 +71,7 @@ La lettera della giornata (A, B, C…) non si scrive: la dà la posizione nella 
 | `esercizio` | sì | **id del catalogo** (tabella sotto), es. `"bb_bench"` | — |
 | `nome` | no | nome da mostrare, se diverso da quello del catalogo | nome del catalogo |
 | `serie` | no | intero da 1 a 10 | 3 |
-| `ripetizioni` | sì | numero (`10`, `"10"`) o intervallo (`"8-10"`) | — |
+| `ripetizioni` | sì | numero (`10`, `"10"`), intervallo (`"8-10"`) o `"max"` (serie a cedimento: l'app registra le ripetizioni fatte) | — |
 | `recupero` | no | **secondi** (`90`, `150`); accettati anche `"2:30"`, `"90s"`, `"2'"` | nessun recupero |
 | `tipoCarico` | no | come si legge il carico (sotto) | dedotto dal nome |
 | `kg` | no | carico iniziale proposto alla prima seduta (es. `22.5`) | — |
@@ -99,7 +99,7 @@ L'app lo crea tra gli esercizi tuoi (senza disegno, con la mappa dei muscoli). M
 
 Il file non viene importato, con un messaggio che dice giornata ed esercizio, se: non è JSON, `formato` è diverso,
 mancano le giornate o gli esercizi, un id non è nel catalogo e non ha `nome` e `muscoli`, `ripetizioni` non è un numero
-o un intervallo (niente «max» o «30 secondi»: scriverli nelle `note`), `serie` è fuori da 1–10, `tipoCarico` o `recupero` non si leggono.
+o un intervallo o `"max"` (niente «30 secondi»: scriverlo nelle `note`), `serie` è fuori da 1–10, `tipoCarico` o `recupero` non si leggono.
 Sono solo avvisi (il file passa): `inizio` non di lunedì, attrezzo non tra quelli noti (entra come voce libera), superserie con un solo esercizio, campi sconosciuti (ignorati).
 
 ## Regole per chi converte una scheda
