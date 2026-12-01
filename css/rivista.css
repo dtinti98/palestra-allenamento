@@ -590,3 +590,13 @@ body.calc-open { overflow: hidden; }
 .sel-wrap::after { content: ''; border: 4px solid transparent; border-top: 5px solid currentColor; margin-top: 4px; }
 .sel-wrap select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .sec-h .r:has(.sel-wrap) { flex: none; }
+/* «Calcola da percentuale» nei dischi: spunta che apre il riquadro */
+.c-pct-tg { display: grid; grid-template-columns: 22px auto 1fr 14px; align-items: center; gap: 10px; width: 100%; min-height: 44px; border: 0; background: none; color: var(--text); padding: 0; font: 500 15px var(--sans); text-align: left; cursor: pointer; }
+.c-pct-tg b { justify-self: end; font: 600 13.5px var(--sans); }
+.c-pct-tg .ck { width: 20px; height: 20px; border: 1.5px solid var(--text); border-radius: 3px; display: grid; place-items: center; }
+.c-pct-tg[aria-checked="true"] .ck { background: var(--text); }
+.c-pct-tg[aria-checked="true"] .ck::after { content: ''; width: 5px; height: 10px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+.c-pct-tg .chev { width: 8px; height: 8px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); justify-self: end; margin-top: -4px; }
+.c-pct-tg[aria-checked="true"] .chev { transform: rotate(-135deg); margin-top: 4px; }
+.c-from.off { background: none; border: 1px solid var(--line); padding: 2px 12px; }
+.c-from .c-pct-tg + .c-fb { margin-top: 6px; }

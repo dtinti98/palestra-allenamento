@@ -190,9 +190,11 @@ export function openCalc(ctx) {
         <span class="cap">${man ? (nMan === 2 ? 'Carico totale (due manubri)' : 'Carico del manubrio') : 'Carico totale'}</span>
         <div class="c-step"><button data-tot="-" aria-label="Meno ${fmt(totStep())} kg">−</button><input id="cTot" class="num" inputmode="decimal" value="${esc(fmt(st.tot))}" aria-label="Carico totale in kg"><small>kg</small><button data-tot="+" aria-label="Più ${fmt(totStep())} kg">+</button></div>`;
       const fp = fromPct();
-      h += `<div class="c-from"><div class="r1"><span>Da percentuale</span><b class="num" id="cFromTxt">${esc(fp.txt)}</b></div>
-        <div class="c-fb">${ctx.isBw ? '' : `<button data-base="max" aria-pressed="${st.base === 'max'}" ${ctx.massimale == null ? 'disabled' : ''}>Massimale ${ctx.massimale == null ? '–' : esc(fmt(ctx.massimale, 1))}</button>`}<button data-base="oggi" aria-pressed="${st.base === 'oggi'}" ${ctx.oggi == null ? 'disabled' : ''}>Oggi ${ctx.oggi == null ? '–' : esc(fmt(ctx.oggi))}</button><label data-base="altro" class="${st.base === 'altro' ? 'on' : ''}"><input id="cAltro" inputmode="decimal" placeholder="Altro" value="${st.altro ?? ''}" aria-label="Altro carico di partenza"></label></div>
-        ${pctPicker()}</div>`;
+      const on = !!T.calcPct;
+      h += `<div class="c-from${on ? '' : ' off'}"><button class="c-pct-tg" id="cPctOn" role="checkbox" aria-checked="${on}"><i class="ck" aria-hidden="true"></i><span>Calcola in percentuale</span><b class="num" id="cFromTxt">${on ? esc(fp.txt) : ''}</b><i class="chev" aria-hidden="true"></i></button>`;
+      if (on) h += `<div class="c-fb">${ctx.isBw ? '' : `<button data-base="max" aria-pressed="${st.base === 'max'}" ${ctx.massimale == null ? 'disabled' : ''}>Massimale ${ctx.massimale == null ? '–' : esc(fmt(ctx.massimale, 1))}</button>`}<button data-base="oggi" aria-pressed="${st.base === 'oggi'}" ${ctx.oggi == null ? 'disabled' : ''}>Oggi ${ctx.oggi == null ? '–' : esc(fmt(ctx.oggi))}</button><label data-base="altro" class="${st.base === 'altro' ? 'on' : ''}"><input id="cAltro" inputmode="decimal" placeholder="Altro" value="${st.altro ?? ''}" aria-label="Altro carico di partenza"></label></div>
+        ${pctPicker()}`;
+      h += `</div>`;
       let kg = null, vuoto = 'Scegli un carico';
       if (!man) {
         const b = selBar();
@@ -278,6 +280,7 @@ export function openCalc(ctx) {
     sheet.querySelectorAll('[data-tot]').forEach((b) => { b.onclick = () => { st.tot = Math.max(0, Math.round(((st.tot ?? 0) + (b.dataset.tot === '+' ? totStep() : -totStep())) * 100) / 100); render(); }; });
     const ct = sheet.querySelector('#cTot');
     if (ct) ct.onchange = () => { const v = num(ct.value); if (v != null && v >= 0 && v < 1000) st.tot = v; render(); };
+    const po = sheet.querySelector('#cPctOn'); if (po) po.onclick = () => { T.calcPct = !T.calcPct; if (T.calcPct) applyPct(); ctx.save(); render(); };
     const cc = sheet.querySelector('#cComp'); if (cc) cc.onclick = () => { T.manComp = !T.manComp; ctx.save(); render(); };
     for (const L of Object.values(LISTS)) {
       const k = L.id.toLowerCase();

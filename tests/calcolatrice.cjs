@@ -68,8 +68,13 @@ const ok = (m) => console.log('  ✓ ' + m), ko = (m) => { bad++; console.log(' 
     (await p.$$('[data-bar]')).length === 1 ? ok('bilanciere eliminato') : ko('eliminazione bilanciere');
     // da percentuale dentro i dischi, poi manubri
     await p.click('#cDiscEdit'); await p.fill('#cDisc', '25 20 15 10 5 2,5 1,25'); await p.click('#cDiscSave'); await p.waitForTimeout(80);
+    (await p.$('#cPctOn[aria-checked="false"]')) && !(await p.$('.c-from #cAltro')) ? ok('«Calcola in percentuale» chiuso all\'inizio: si usa il peso in alto') : ko('percentuale non chiusa all\'inizio');
+    await p.click('#cPctOn'); await p.waitForTimeout(80);
     await p.fill('#cAltro', '100'); await p.press('#cAltro', 'Enter'); await p.waitForTimeout(80); await p.click('[data-pv="80"]'); await p.waitForTimeout(80);
     (await p.$eval('#cTot', (e) => e.value)) === '80' && (await txt('#cFromTxt')) === '80% di 100 = 80 kg' ? ok('da percentuale compila il carico totale (80% di 100)') : ko('da percentuale: ' + await p.$eval('#cTot', (e) => e.value) + ' / ' + await txt('#cFromTxt'));
+    await p.click('#cPctOn'); await p.waitForTimeout(80);
+    (await p.$eval('#cTot', (e) => e.value)) === '80' && !(await p.$('.c-from #cAltro')) ? ok('togliendo la spunta il riquadro si chiude e il peso resta') : ko('spunta tolta');
+    await p.click('#cPctOn'); await p.waitForTimeout(80);
     await p.click('[data-kind="man"]'); await p.waitForTimeout(80);
     if (await p.$eval('#cComp', (e) => e.getAttribute('aria-checked')) === 'true') await p.click('#cComp');
     await p.fill('#cAltro', '66'); await p.press('#cAltro', 'Enter'); await p.waitForTimeout(80); await p.click('[data-pv="70"]'); await p.waitForTimeout(80);
