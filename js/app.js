@@ -604,7 +604,13 @@ function renderSession() {
   const prim = musclesFor(e).primary, sec = musclesFor(e).secondary || [];
 
   const linksP = ssLinks(sch.id, sess.giorno, exs);
-  let h = `<div class="progress">${exs.map((x, i) => `<i class="${i === sess.idx ? 'cur' : sess.esercizi[x.id]?.saltato ? 'skip' : isExDone(sess, x) ? 'done' : ''}${linksP.has(x.id) ? ' ss' : ''}"></i>`).join('')}</div>`;
+  // superserie: i segmenti degli esercizi collegati stanno in un unico riquadro
+  let h = `<div class="progress">${exs.map((x, i) => {
+    const inPrev = i > 0 && linksP.has(exs[i - 1].id), toNext = linksP.has(x.id);
+    const seg = `<i class="${i === sess.idx ? 'cur' : sess.esercizi[x.id]?.saltato ? 'skip' : isExDone(sess, x) ? 'done' : ''}"></i>`;
+    let n = 1; if (toNext && !inPrev) while (i + n < exs.length && linksP.has(exs[i + n - 1].id)) n++;
+    return (toNext && !inPrev ? `<span class="ssg" style="--n:${n}">` : '') + seg + (inPrev && !toNext ? '</span>' : '');
+  }).join('')}</div>`;
   h += `<div class="ex-head"><h2>${esc(e.nome)}</h2><div class="target-row"><div class="target">${e.libero ? `<b>${rec.serie.length} serie</b>` : `<b>${e.serie} × ${range}</b>`} · recupero ${fmtRest(rest)}${grp ? ' dopo il giro' : ''}</div><button class="calc-btn" id="calcBtn" type="button">${ICON_CALC}Calcola</button></div></div>`;
   if (grp) {
     const others = grp.filter((k) => k !== sess.idx).map((k) => exs[k].nome).join(' e ');
