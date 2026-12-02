@@ -671,3 +671,7 @@ body.calc-open { overflow: hidden; }
 .cy-chips button.cy[aria-pressed="true"] { background: var(--cy); border-color: var(--cy); color: var(--cy-ink); }
 .cy-exp { display: flex !important; align-items: center; gap: 8px; font-size: 14px; }
 .cy-set .cy-stp b.num { font: 600 24px var(--serif); }
+.stabs.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+.set-rows select { width: auto; max-width: 60%; flex: none; padding-right: 4px; }
+.stabs.less { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
+.stabs.less.more { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }

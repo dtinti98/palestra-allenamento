@@ -1386,6 +1386,13 @@ function renderHistory(sub = 'riepilogo') {
   bindMisura();
   if (sub === 'allenamenti') bindHistoryList();
   if (sub === 'ciclo') CY.bindCalendario(S, today, { save, route, toast });
+  // riga delle schede: la scheda attiva sempre tutta visibile, sfumato a destra se c'è altro
+  const nav = $app.querySelector('.stabs'), act = nav && nav.querySelector('[aria-selected="true"]');
+  if (nav) {
+    if (act && act.offsetLeft + act.offsetWidth > nav.scrollLeft + nav.clientWidth - 24) nav.scrollLeft = act.offsetLeft + act.offsetWidth - nav.clientWidth + 32;
+    const fade = () => { nav.classList.toggle('more', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2); nav.classList.toggle('less', nav.scrollLeft > 2); };
+    fade(); nav.onscroll = fade;
+  }
   if (sub === 'impostazioni') bindSettings();
 }
 

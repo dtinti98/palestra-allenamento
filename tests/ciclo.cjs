@@ -65,6 +65,13 @@ const ok = (m) => console.log('  ✓ ' + m), ko = (m) => { bad++; console.log(' 
     sess.ciclo && sess.ciclo.si === true && sess.ciclo.come === 'stanca' ? ok('risposta salvata con la seduta') : ko('seduta ' + JSON.stringify(sess.ciclo));
     S1.ciclo.inizi.some((d) => d <= oggi && (Date.parse(oggi) - Date.parse(d)) / 864e5 < 5) ? ok('il «sì» segna il giorno nel calendario') : ko('calendario ' + S1.ciclo.inizi);
 
+    await go('#/storico/ciclo');
+    (await p.$(`[data-cyd="${oggi}"] i`)) ? ok('calendario: puntino sul giorno dell\'allenamento') : ko('puntino allenamento assente');
+    const tabOk = await p.evaluate(() => { const n = document.querySelector('.stabs'), a = n.querySelector('[aria-selected="true"]'); return a.offsetLeft >= n.scrollLeft && a.offsetLeft + a.offsetWidth <= n.scrollLeft + n.clientWidth; });
+    tabOk ? ok('scheda «Ciclo» tutta visibile nella riga') : ko('scheda Ciclo tagliata');
+    await go('#/storico/impostazioni');
+    const th = await p.$eval('#theme', (x) => x.scrollWidth <= x.clientWidth + 1);
+    th ? ok('Tema: «Automatico» non tagliato') : ko('Tema tagliato');
     // export per Claude: casella, spenta di base
     await go('#/storico/impostazioni');
     const cb = await p.$('#expCy');
