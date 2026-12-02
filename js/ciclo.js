@@ -31,8 +31,8 @@ export const giorniSet = (c) => new Set(c.inizi.flatMap((s) => Array.from({ leng
 // corregge un ciclo: nuovo primo e ultimo giorno (null = toglie il ciclo)
 export function correggi(S, vecchio, inizio, fine) {
   const c = ciclo(S);
-  const lung = { ...c.lung }; delete lung[vecchio];
-  let inizi = c.inizi.filter((x) => x !== vecchio);
+  const lung = { ...c.lung }; if (vecchio) delete lung[vecchio];
+  let inizi = vecchio ? c.inizi.filter((x) => x !== vecchio) : c.inizi.slice();
   if (inizio) {
     const n = diff(fine, inizio) + 1;
     inizi = [...inizi.filter((x) => x < inizio ? diff(inizio, x) >= lungDi(c, x) : diff(x, fine) > 0), inizio].sort();
@@ -61,8 +61,13 @@ export function tocca(S, d) {
   const c = ciclo(S);
   const st = inizioDi(c, d);
   if (st) { correggi(S, st, null); return 'tolto'; }
-  // un nuovo inizio assorbe quelli troppo vicini (stesso ciclo segnato male)
-  setCiclo(S, { inizi: [...c.inizi.filter((x) => Math.abs(diff(x, d)) >= c.giorni), d].sort() });
+  // un nuovo inizio che tocca un ciclo già segnato lo allunga (stesso ciclo segnato male), non lo cancella
+  let fine = addD(d, c.giorni - 1);
+  const vicini = c.inizi.filter((x) => x > d && x <= fine);
+  if (!vicini.length) { setCiclo(S, { inizi: [...c.inizi, d].sort() }); return 'segnato'; }
+  for (const x of vicini) if (fineDi(c, x) > fine) fine = fineDi(c, x);
+  for (const x of vicini) correggi(S, x, null);
+  correggi(S, null, d, fine);
   return 'segnato';
 }
 // la seduta era in ciclo? prima la risposta data a fine allenamento, poi il calendario
@@ -112,16 +117,18 @@ export function calendarioHTML(S, oggi) {
 const dTxt = (d) => new Date(t(d)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('.', '');
 function editHTML(c, s, oggi) {
   const f = fineDi(c, s), n = lungDi(c, s);
+  const libero = (d) => { const x = inizioDi(c, d); return x == null || x === s; };
   const row = (k, lbl, d, minus, plus) => `<div class="cy-row"><div class="grow"><b>${lbl}</b></div><span class="cy-stp cy-dt"><button data-cye="${k}" data-d="-1" ${minus ? '' : 'disabled'} aria-label="${lbl}: un giorno prima">‹</button><b>${dTxt(d)}</b><button data-cye="${k}" data-d="1" ${plus ? '' : 'disabled'} aria-label="${lbl}: un giorno dopo">›</button></span></div>`;
   return `<div class="cy-edit"><h4>Correggi questo ciclo</h4><p class="fine">${n} ${n === 1 ? 'giorno' : 'giorni'} di mestruazioni</p>
-    ${row('inizio', 'Primo giorno', s, true, n > 1)}${row('fine', 'Ultimo giorno', f, n > 1, f < oggi && n < 15)}
+    ${row('inizio', 'Primo giorno', s, libero(addD(s, -1)) && n < 15, n > 1)}${row('fine', 'Ultimo giorno', f, n > 1, f < oggi && n < 15 && libero(addD(f, 1)))}
     <button class="btn primary block" id="cyDone">Fatto</button><button class="lk danger" id="cyDel">Togli questo ciclo</button></div>`;
 }
 export function bindCalendario(S, oggi, { save, route, toast }) {
   document.querySelectorAll('[data-cye]').forEach((b) => { b.onclick = () => {
     const c = ciclo(S); let s = sel, f = fineDi(c, sel);
     if (b.dataset.cye === 'inizio') s = addD(s, +b.dataset.d); else f = addD(f, +b.dataset.d);
-    if (s > f || f > oggi) return;
+    const other = (d) => { const x = inizioDi(c, d); return x != null && x !== sel; };
+    if (s > f || f > oggi || diff(f, s) >= 15 || other(s) || other(f)) return;
     correggi(S, sel, s, f); sel = s; save(); route();
   }; });
   const dn = document.getElementById('cyDone'); if (dn) dn.onclick = () => { sel = null; route(); };
@@ -139,7 +146,7 @@ export function bindCalendario(S, oggi, { save, route, toast }) {
     const c = ciclo(S);
     if (c.inizi.includes(oggi)) { toast('Oggi è già segnato come inizio'); return; }
     const st = inizioDi(c, oggi);
-    if (st) correggi(S, st, null); // toglie il ciclo che comprendeva oggi
+    if (st) { sel = st; mese = oggi.slice(0, 7); toast(`Oggi è già nel ciclo iniziato il ${dTxt(st)}: correggilo qui sotto`); route(); return; }
     tocca(S, oggi); sel = null; save(); mese = oggi.slice(0, 7); toast('Inizio ciclo segnato oggi'); route();
   };
 }

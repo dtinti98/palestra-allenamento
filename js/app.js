@@ -1668,7 +1668,7 @@ function bindExport() {
   if (cp) cp.onclick = async () => { const t = buildExport(expPer, key()).testo; try { await navigator.clipboard.writeText(t); toast('Testo copiato'); } catch (e) { toast('Copia non riuscita'); } };
   document.getElementById('exp').onclick = () => deliverFile(`palestra_backup_${todayISO()}.json`, { tipo: 'palestra-backup', versione: 1, creato: new Date().toISOString(), ...S });
   document.getElementById('wipe').onclick = () => {
-    if (!confirm('Cancellare scheda, allenamenti, pesate, misure e impostazioni da questo telefono? Fai prima un backup se ti servono.')) return;
+    if (!confirm('Cancellare scheda, allenamenti, pesate, misure, ciclo e impostazioni da questo telefono? Fai prima un backup se ti servono.')) return;
     S = { sessions: [], pesate: [], misure: [], exported: [], current: null, settings: {} }; save(); applyTheme(); location.hash = '#/'; route();
   };
   bindImport();
