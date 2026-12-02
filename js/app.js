@@ -5,6 +5,7 @@ import { makeStats } from './stats.js';
 import { renderSchedeList, renderSchedaEdit, catalog, guessLoad, ATTREZZI_LABEL } from './editor.js';
 import { lineChart, barChart, pairBars, initTips } from './charts.js';
 import { openCalc, ICON_CALC } from './calc.js';
+import * as CY from './ciclo.js';
 
 // ---------------------------------------------------------------- stato
 const KEY = 'palestra.v1';
@@ -911,6 +912,7 @@ function renderSummary() {
   h += secH('Esercizi', `<button class="lk" id="copy">Copia per il diario</button>`);
   h += `<table class="sum num">${sessRows(sess).map((r) => `<tr class="${r.skip ? 'sk' : ''}"><td>${esc(r.nome)}</td><td>${esc(r.val)}</td></tr>`).join('')}</table>`;
   h += `<details class="more-tbl"><summary>Testo per il diario</summary><textarea class="export" id="txt" readonly>${esc(txt)}</textarea></details>`;
+  h += CY.domandaHTML(S, sess);
   h += `<div class="acts"><button class="btn primary block" id="close">Salva e chiudi</button><div class="lks"><button class="lk" id="resume">Torna all'allenamento</button>${navigator.share ? '<button class="lk" id="share">Condividi…</button>' : ''}</div></div>`;
   $app.innerHTML = h;
   document.getElementById('copy').onclick = async () => {
@@ -918,6 +920,8 @@ function renderSummary() {
   };
   const sh = document.getElementById('share');
   if (sh) sh.onclick = () => navigator.share({ title: 'Allenamento', text: txt }).catch(() => {});
+  const cyRe = () => { const el = $app.querySelector('.cy-ask'); if (el) { el.outerHTML = CY.domandaHTML(S, sess); CY.bindDomanda(S, sess, { save, route: cyRe }); } };
+  CY.bindDomanda(S, sess, { save, route: cyRe });
   document.getElementById('close').onclick = () => {
     sess.chiusa = true; sess.fine = Date.now(); S.current = null; save(); stopTimer();
     try { wake && wake.release(); } catch (e) { /* niente */ }
@@ -1046,7 +1050,7 @@ function renderExercise(key, from) {
 }
 
 // ---------------------------------------------------------------- STORICO E PROGRESSI
-const SUBS = [['riepilogo', 'Riepilogo'], ['peso', 'Peso'], ['forza', 'Forza'], ['volume', 'Volume'], ['allenamenti', 'Allenamenti'], ['impostazioni', 'Impostazioni ed export']];
+const SUBS = [['riepilogo', 'Riepilogo'], ['peso', 'Peso'], ['forza', 'Forza'], ['volume', 'Volume'], ['allenamenti', 'Allenamenti'], ['ciclo', 'Ciclo'], ['impostazioni', 'Impostazioni ed export']];
 const SCH_COL = { 1: '#b3a593', 2: 'var(--accent)', 3: '#b07a2a', 4: '#8a9a8e', 5: 'var(--text)' };
 const PAL = ['var(--text)', 'var(--accent)', '#b07a2a', '#8a9a8e', '#7a6d5e', '#c98a63'];
 const GEAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
@@ -1210,7 +1214,8 @@ function bindPesata() {
 }
 
 function renderHistory(sub = 'riepilogo') {
-  const subs = hasScheda() ? SUBS : SUBS.filter(([k]) => k === 'peso' || k === 'allenamenti' || k === 'impostazioni');
+  const cyOn = CY.ciclo(S).on; cyCache = null;
+  const subs = (hasScheda() ? SUBS : SUBS.filter(([k]) => k === 'peso' || k === 'allenamenti' || k === 'ciclo' || k === 'impostazioni')).filter(([k]) => k !== 'ciclo' || cyOn);
   if (!subs.some(([k]) => k === sub)) sub = subs[0][0];
   setTop('Storico', 'Progressi calcolati sul telefono');
   setTab('storico');
@@ -1298,7 +1303,7 @@ function renderHistory(sub = 'riepilogo') {
     const bases = [...new Set(ms.map((m) => m.base))];
     h += `<div class="chart-card">${secH('Massimali stimati')}<p class="fine">1RM stimato con Epley, carico × (1 + rip./30). Solo settimane complete: sono limiti inferiori, non massimali testati.</p>
       ${ms.length ? lineChart({ series: bases.map((b, i) => ({ name: b, color: PAL[i % PAL.length], width: 2.2, r: 3, dotFill: PAL[i % PAL.length], points: ms.filter((m) => m.base === b).map((m) => ({ x: m.globale, y: m.e1rm, tip: `${b} · sett. ${m.globale}: ${fmt(m.e1rm, 1)} kg` })) })),
-        xLabels: [...new Set(ms.map((m) => m.globale))].map((g) => ({ x: g, label: `S${g}` })), yFmt: (v) => fmt(v, 0), endLabel: false }) : '<div class="chart-empty">Ancora nessuna settimana completa in questa scheda.</div>'}</div>`;
+        xLabels: [...new Set(ms.map((m) => m.globale))].map((g) => ({ x: g, label: `S${g}` })), yFmt: (v) => fmt(v, 0), endLabel: false, bands: cyBands(ms.map((m) => m.globale)) }) : '<div class="chart-empty">Ancora nessuna settimana completa in questa scheda.</div>'}</div>`;
     // andamento di un movimento attraverso tutte le schede
     const mov = (c) => { const r = exById(c.id); return r ? r.ex.illustrazione || c.id : c.id; };
     const movs = new Map(); // key -> {label, scheda}
@@ -1311,12 +1316,15 @@ function renderHistory(sub = 'riepilogo') {
       const schIds = [...new Set(rows.map((r) => r.scheda))];
       const markers = schIds.slice(1).map((id) => { const i = rows.findIndex((r) => r.scheda === id); return { x: (rows[i - 1].globale + rows[i].globale) / 2, left: `Scheda ${rows[i - 1].scheda}`, right: `Scheda ${id}` }; });
       const step = Math.ceil(rows.length / 4);
+      const cyIn = (r) => cyOn && cyRow(r);
+      const cyAny = cyOn && rows.some(cyIn);
       h += `<div class="chart-card">${secH('Andamento di un esercizio')}
         <div class="es-pick"><select id="essel" class="sel-link big" aria-label="Esercizio">${[...movs.entries()].sort((a, b) => (b[1].scheda === sch.id) - (a[1].scheda === sch.id) || a[1].label.localeCompare(b[1].label, 'it')).map(([k, v]) => `<option value="${esc(k)}" ${k === esSel ? 'selected' : ''}>${esc(v.label)}${v.scheda !== sch.id ? ` (scheda ${v.scheda})` : ''}</option>`).join('')}</select><span>${schIds.length > 1 ? 'tutte le schede' : `scheda ${schIds[0] || sch.id}`}</span></div>
         ${lineChart({ series: [
-          { name: 'carico (kg)', color: 'var(--text)', width: 2.2, r: 3.6, points: rows.map((r) => ({ x: r.globale, y: r.carico, hollow: true, label: r.repsFatte != null || r.reps != null ? fmt(r.repsFatte ?? r.reps, 2) : '', tip: `Sett. ${r.globale} (scheda ${r.scheda}, S${r.settimana}): ${fmt(r.carico)} kg × ${fmt(r.reps, 2)}${r.piu ? ' · «+»' : ''}${r.fonte === 'app' ? ' (app)' : ''}` })) },
+          { name: 'carico (kg)', color: 'var(--text)', width: 2.2, r: 3.6, points: rows.map((r) => ({ x: r.globale, y: r.carico, hollow: !cyOn, fill: 'var(--text)', ring: cyIn(r) ? 'var(--cy)' : null, label: r.repsFatte != null || r.reps != null ? fmt(r.repsFatte ?? r.reps, 2) : '', tip: `Sett. ${r.globale} (scheda ${r.scheda}, S${r.settimana}): ${fmt(r.carico)} kg × ${fmt(r.reps, 2)}${r.piu ? ' · «+»' : ''}${r.fonte === 'app' ? ' (app)' : ''}${cyIn(r) ? ' · in ciclo' : ''}` })) },
           { name: '1RM stimato', color: 'var(--accent)', width: 1.8, dash: '5 4', dots: false, points: rows.map((r) => ({ x: r.globale, y: Math.round(r.carico * (1 + (r.repsFatte ?? r.reps ?? 0) / 30) * 10) / 10, tip: `Sett. ${r.globale}: 1RM stimato ${fmt(r.carico * (1 + (r.repsFatte ?? r.reps ?? 0) / 30), 1)} kg` })) },
-        ], markers, labelRow: 'rip.', height: 220, xLabels: rows.filter((r, i) => i % step === 0 || i === rows.length - 1).map((r) => ({ x: r.globale, label: dShort(r.data).replace(/^0/, '').replace('/0', '/') })), yFmt: (v) => fmt(v, 0), endLabel: false })}
+        ], markers, labelRow: 'rip.', height: 220, bands: cyOn ? cyBands(rows.map((r) => r.globale)) : [], legend: !cyAny, xLabels: rows.filter((r, i) => i % step === 0 || i === rows.length - 1).map((r) => ({ x: r.globale, label: dShort(r.data).replace(/^0/, '').replace('/0', '/') })), yFmt: (v) => fmt(v, 0), endLabel: false })}
+        ${cyAny ? CY.CICLO_LEGEND + cyConfronto(rows, cyIn) : ''}
         <p class="fine">Sotto ogni punto le ripetizioni medie per serie. Tocca un punto per il dettaglio della settimana.${movs.get(esSel) && /zavorr|trazion|dip/i.test(movs.get(esSel).label) ? ' Il carico comprende il peso corporeo.' : ''}</p></div>`;
     }
     h += secH('Carichi registrati', '<span class="muted">kg × ripetizioni medie</span>');
@@ -1359,6 +1367,7 @@ function renderHistory(sub = 'riepilogo') {
   }
 
   if (sub === 'allenamenti') h += historyListHTML();
+  if (sub === 'ciclo') h += CY.calendarioHTML(S, today);
   if (sub === 'impostazioni') h += settingsHTML();
   $app.innerHTML = h;
 
@@ -1376,7 +1385,40 @@ function renderHistory(sub = 'riepilogo') {
   bindPesata();
   bindMisura();
   if (sub === 'allenamenti') bindHistoryList();
+  if (sub === 'ciclo') CY.bindCalendario(S, today, { save, route, toast });
   if (sub === 'impostazioni') bindSettings();
+}
+
+// ciclo nei grafici: settimane con giorni di mestruazioni e sedute in ciclo
+let cyCache = null;
+function cyWeeks() {
+  if (cyCache) return cyCache;
+  const c = CY.ciclo(S);
+  const st = makeStats(DATA, S, todayISO());
+  const days = new Set(c.inizi.flatMap((d) => Array.from({ length: c.giorni }, (_, k) => addDays(d, k))));
+  return (cyCache = { c, has: (g) => { const m = st.monday(g); for (let k = 0; k < 7; k++) if (days.has(addDays(m, k))) return true; return false; } });
+}
+function cyBands(globali) {
+  const c = CY.ciclo(S);
+  if (!c.on || !c.inizi.length) return [];
+  const { has } = cyWeeks();
+  return CY.fasceSettimane(globali, has);
+}
+function cyRow(r) {
+  const c = CY.ciclo(S);
+  if (r.fonte === 'app') {
+    const s = (S.sessions || []).find((x) => !x.libero && x.chiusa && x.scheda === r.scheda && x.settimana === r.settimana && x.esercizi && x.esercizi[r.id]);
+    if (s) return CY.sessInCiclo(c, s);
+  }
+  return cyWeeks().has(r.globale);
+}
+function cyConfronto(rows, cyIn) {
+  const a = rows.filter(cyIn), b = rows.filter((r) => !cyIn(r));
+  if (!a.length || !b.length) return '';
+  const m = (xs) => xs.reduce((s, r) => s + r.carico, 0) / xs.length;
+  const mi = m(a), mo = m(b), d = (mi - mo) / mo;
+  return `<table class="sum num cy-cmp"><tr><td>Carico medio fuori ciclo</td><td>${fmt(mo, 1)} kg</td></tr><tr class="cy"><td>Carico medio in ciclo</td><td>${fmt(mi, 1)} kg</td></tr><tr><td>Differenza</td><td>${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d * 100), 0)}%</td></tr></table>
+    <p class="fine cy-n">Su ${a.length} ${a.length === 1 ? 'seduta' : 'sedute'} in ciclo e ${b.length} fuori. Con poche sedute il confronto è indicativo.</p>`;
 }
 function xDates(dates) {
   if (!dates.length) return [];
@@ -1421,7 +1463,8 @@ function settingsHTML() {
   h += secH('Impostazioni') + `<div class="settings set-rows">
     <label>Data di nascita<input type="date" id="nascita" value="${S.settings.nascita ?? ''}" max="${todayISO()}"></label>
     <label>Altezza (cm)<input type="number" step="1" inputmode="numeric" id="altezza" value="${S.settings.altezza ?? ''}" placeholder="es. 175"></label>
-    <label>Tema<select id="theme"><option value="auto" ${theme === 'auto' ? 'selected' : ''}>Automatico</option><option value="light" ${theme === 'light' ? 'selected' : ''}>Chiaro</option><option value="dark" ${theme === 'dark' ? 'selected' : ''}>Scuro</option></select></label></div><div class="muted small" id="appVer" style="margin-top:10px"></div>`;
+    <label>Tema<select id="theme"><option value="auto" ${theme === 'auto' ? 'selected' : ''}>Automatico</option><option value="light" ${theme === 'light' ? 'selected' : ''}>Chiaro</option><option value="dark" ${theme === 'dark' ? 'selected' : ''}>Scuro</option></select></label></div>`;
+  h += secH('Ciclo mestruale') + CY.impostazioniHTML(S) + `<div class="muted small" id="appVer" style="margin-top:10px"></div>`;
   h += backupHTML();
   if (window.caches) caches.keys().then((ks) => { const v = ks.find((k) => k.startsWith('palestra-v')); const el = document.getElementById('appVer'); if (el && v) el.textContent = 'Versione app: ' + v.replace('palestra-', ''); }).catch(() => {});
   return h;
@@ -1443,6 +1486,7 @@ function bindSettings() {
   document.getElementById('nascita').onchange = (ev) => { const v = ev.target.value; S.settings.nascita = /^\d{4}-\d{2}-\d{2}$/.test(v) && v > '1920' ? v : null; save(); };
   document.getElementById('altezza').onchange = (ev) => { const v = parseNum(ev.target.value); S.settings.altezza = v && v > 100 && v < 230 ? v : null; if (v != null && !S.settings.altezza) { toast('Altezza non valida'); ev.target.value = ''; } save(); };
   document.getElementById('theme').onchange = (ev) => { S.settings.theme = ev.target.value; save(); applyTheme(); };
+  CY.bindImpostazioni(S, { save, route });
   bindExport();
 }
 
@@ -1558,12 +1602,14 @@ function buildExport(per, key) {
     nota: 'Export dell\'app Palestra, diviso per settimane. Le celle si riferiscono al foglio «Allenamento» del Diario_palestra (carico in colonna E+settimana della scheda, ripetizioni medie in W+settimana). Pesate e misure vanno nel foglio «Peso e misure», sulla riga della data, nelle colonne indicate (grasso e viscerale in percentuale: nel foglio si scrivono come frazione, 13% = 0,13). Trazioni e dip: carico = peso corporeo + zavorra. Manubri: somma dei due, tranne gli esercizi per lato e quelli con «per_braccio» (carico di un manubrio, nel tonnellaggio conta doppio). «liberi»: allenamenti fuori scheda, senza celle del diario (foglio «Allenamenti liberi», tonnellaggio a parte).',
     settimane: weeks.map((w) => ({ settimana: w.settimana, riepilogo: w.riepilogo, diario: w.diario, liberi: w.liberi })),
     testo: [`Export ${etichetta}`, ...weeks.map((w) => w.testo)].join('\n\n————\n\n'),
-    sessions: weeks.flatMap((w) => w.sessions), pesate: weeks.flatMap((w) => w.pesate), misure: weeks.flatMap((w) => w.misure),
+    sessions: weeks.flatMap((w) => w.sessions).map((x) => { if (expCiclo && CY.ciclo(S).on) return x; const { ciclo, ...o } = x; return o; }),
+    ...(expCiclo && CY.ciclo(S).on ? { ciclo: (() => { const c = CY.ciclo(S); return { durata: c.durata, giorni: c.giorni, inizi: c.inizi.filter((d) => !dal || (d >= addDays(dal, -c.giorni) && d <= al)), nota: 'Primo giorno di ogni ciclo; i giorni di mestruazioni sono «giorni» a partire da lì. sessions[].ciclo = risposta a fine allenamento.' }; })() } : {}),
+    pesate: weeks.flatMap((w) => w.pesate), misure: weeks.flatMap((w) => w.misure),
   };
 }
 
 const PERIODI = [['settimana', 'Settimana'], ['mese', 'Mese'], ['scheda', 'Da inizio scheda'], ['totale', 'Totale']];
-let expPer = 'settimana';
+let expPer = 'settimana', expCiclo = false;
 
 function exportHTML() {
   const ws = exportWeeks();
@@ -1574,6 +1620,7 @@ function exportHTML() {
       <label id="expwl"${expPer === 'totale' ? ' hidden' : ''}>${{ settimana: 'Settimana', mese: 'Mese', scheda: 'Scheda', totale: '' }[expPer]}<select id="expw">${exportOptions(expPer).map((o) => `<option value="${o.v}">${o.t}</option>`).join('')}</select></label>
       ${expPer === 'totale' ? `<div style="font-size:14px">${exportOptions('totale')[0].t}</div>` : ''}
       <p class="fine">Allenamenti e pesate del periodo, divisi per settimana, con le celle del diario da aggiornare. Caricalo nella chat del progetto.</p>
+      ${CY.ciclo(S).on ? `<label class="cy-exp"><input type="checkbox" id="expCy" ${expCiclo ? 'checked' : ''}> Includi i dati del ciclo</label>` : ''}
       <button class="btn primary block" id="expShare">Esporta</button><button class="lk" id="expCopy">Copia il testo</button>`;
   }
   h += `</div>`;
@@ -1602,6 +1649,7 @@ function bindExport() {
   const sel = document.getElementById('expw');
   const key = () => (expPer === 'totale' ? 'tutto' : sel.value);
   $app.querySelectorAll('[data-per]').forEach((b) => { b.onclick = () => { expPer = b.dataset.per; route(); }; });
+  const ecy = document.getElementById('expCy'); if (ecy) ecy.onchange = () => { expCiclo = ecy.checked; };
   const sh = document.getElementById('expShare');
   if (sh) sh.onclick = async () => {
     const k = key(); const ex = buildExport(expPer, k);
@@ -1643,6 +1691,7 @@ function bindImport() {
         const o = { data: m.data }; for (const [k] of MISURE) if (typeof m[k] === 'number') o[k] = m[k]; return o;
       }).filter((m) => Object.keys(m).length > 1);
       S.misure = [...(S.misure || []), ...addM];
+      if (d.ciclo && typeof d.ciclo === 'object') { const a = CY.ciclo(S), b = CY.ciclo({ ciclo: d.ciclo }); CY.setCiclo(S, S.ciclo ? { inizi: [...new Set([...a.inizi, ...b.inizi])].sort() } : { ...b }); }
       if (d.settings && typeof d.settings === 'object') for (const [k, v] of Object.entries(d.settings)) if (S.settings[k] == null && v != null) S.settings[k] = v;
       save(); applyTheme();
       const parts = [];

@@ -6,6 +6,7 @@
   --text: #1f1a15; --muted: #7a6d5e; --muted-2: #a8998a; --muted-3: #b3a593;
   --accent: #cf3f26; --accent-2: #e0a04a; --accent-ink: #fff; --ok: #2f7a50; --paper: #fbf8f2;
   --band: #1f1a15; --band-ink: #f2ece1; --band-line: #5a5046; --band-soft: #bfb2a1; --band-end: #f08a74;
+  --cy: #b4566a; --cy-band: #ecd9d6; --cy-ink: #fff;
   --shadow: none; --radius: 4px; --serif: 'Fraunces', Georgia, 'Times New Roman', serif;
   --sans: 'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color-scheme: light;
@@ -17,6 +18,7 @@
     --text: #f2ece1; --muted: #ab9d8b; --muted-2: #7f7263; --muted-3: #6c6052;
     --accent: #e4553a; --accent-2: #e9ad5c; --ok: #5fb585; --paper: #f4efe6;
     --band: #0d0b09; --band-ink: #f2ece1; --band-line: #4a4138; --band-soft: #a99c8b; --band-end: #f39a85;
+    --cy: #d07a8c; --cy-band: #3a2a2a; --cy-ink: #17130f;
     color-scheme: dark;
   }
 }
@@ -25,6 +27,7 @@
   --text: #f2ece1; --muted: #ab9d8b; --muted-2: #7f7263; --muted-3: #6c6052;
   --accent: #e4553a; --accent-2: #e9ad5c; --ok: #5fb585; --paper: #f4efe6;
   --band: #0d0b09; --band-ink: #f2ece1; --band-line: #4a4138; --band-soft: #a99c8b; --band-end: #f39a85;
+    --cy: #d07a8c; --cy-band: #3a2a2a; --cy-ink: #17130f;
   color-scheme: dark;
 }
 
@@ -609,3 +612,62 @@ body.calc-open { overflow: hidden; }
 .lt-segs button + button { border-left: 1px solid var(--text); }
 .lt-segs button[aria-checked="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
 .lt-n { font-size: 13px; color: var(--muted); margin-top: 6px; }
+
+/* ciclo mestruale (facoltativo): un rosa solo per il ciclo, l'accento rosso resta per le azioni */
+.chart-svg .band { fill: var(--cy-band); }
+.chart-svg .bandl { fill: var(--cy); font-style: italic; font-family: var(--serif); font-size: 11px; }
+.cy-leg span { display: inline-flex; align-items: center; gap: 6px; }
+.cy-leg .pt i { width: 9px; height: 9px; border-radius: 50%; background: var(--text); vertical-align: 0; margin: 0; }
+.cy-leg .pt.cy i { background: var(--surface); border: 2px solid var(--cy); width: 9px; height: 9px; box-sizing: border-box; }
+.cy-leg .band i { width: 11px; height: 11px; background: var(--cy-band); border-radius: 2px; vertical-align: 0; margin: 0; }
+.cy-cmp { margin-top: 12px; }
+.cy-cmp td:last-child { text-align: right; font: 600 18px var(--serif); white-space: nowrap; }
+.cy-cmp tr.cy td:last-child { color: var(--cy); }
+.cy-n { font-style: italic; font-family: var(--serif); }
+
+.cy-set .cy-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.cy-set .cy-row b { display: block; font-weight: 500; font-size: 15px; }
+.cy-set .cy-row small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.tgl { flex: none; width: 52px; height: 30px; border-radius: 999px; border: 0; background: var(--line); position: relative; cursor: pointer; padding: 0; }
+.tgl i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); transition: left .15s; }
+.tgl[aria-checked="true"] { background: var(--text); }
+.tgl[aria-checked="true"] i { left: 25px; background: var(--bg); }
+.cy-stp { display: inline-flex; align-items: center; flex: none; }
+.cy-stp button { border: 0; background: none; color: var(--text); font-size: 22px; width: 40px; height: 44px; cursor: pointer; }
+.cy-stp b { font: 600 22px var(--serif); min-width: 32px; text-align: center; }
+.cy-note { background: var(--surface-2); padding: 12px 14px; margin-top: 14px; font-size: 13.5px; color: var(--muted); border-radius: var(--radius); }
+.cy-note b { display: block; color: var(--text); font-weight: 600; margin-bottom: 2px; }
+
+.cy-cal { margin-top: 16px; }
+.cy-mh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.cy-mh h3 { font: 600 22px var(--serif); margin: 0; }
+.cy-nav { width: 44px; height: 44px; border: 1px solid var(--text); background: none; color: var(--text); border-radius: var(--radius); font-size: 20px; cursor: pointer; }
+.cy-nav:disabled { opacity: .3; cursor: default; }
+.cy-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cy-wd span { text-align: center; font-size: 12px; color: var(--muted); padding: 4px 0; }
+.cy-grid button { position: relative; min-height: 44px; border: 0; background: none; color: var(--text); font: 500 16px var(--sans); border-radius: var(--radius); cursor: pointer; padding: 0 0 6px; }
+.cy-grid button:disabled { color: var(--muted-3); cursor: default; }
+.cy-grid button.today { box-shadow: inset 0 0 0 1px var(--text); }
+.cy-grid button.on { background: var(--cy); color: var(--cy-ink); font-weight: 600; }
+.cy-grid button i { position: absolute; left: 50%; bottom: 6px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--muted); }
+.cy-grid button.on i { background: var(--cy-ink); }
+.cy-leg2 { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin: 12px 0; }
+.cy-leg2 span { display: inline-flex; align-items: center; gap: 6px; }
+.cy-leg2 .m i { width: 12px; height: 12px; border-radius: 2px; background: var(--cy); }
+.cy-leg2 .a i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
+.cy-now { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.cy-now > div { padding: 12px 0; }
+.cy-now > div + div { border-left: 1px solid var(--line); padding-left: 14px; }
+.cy-now small { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.cy-now b { font: 600 24px var(--serif); }
+.cy-now em { font: 400 13px var(--sans); color: var(--muted); font-style: normal; }
+
+.cy-ask { margin: 22px 0 6px; }
+.cy-ask h4 { font-size: 16px; font-weight: 600; margin: 14px 0 2px; }
+.cy-ask .fine { margin: 0 0 8px; }
+.cy-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.cy-chips button { min-height: 44px; padding: 0 18px; border: 1px solid var(--line); background: none; color: var(--text); border-radius: 999px; font: 500 15px var(--sans); cursor: pointer; }
+.cy-chips button[aria-pressed="true"] { border-color: var(--text); font-weight: 600; }
+.cy-chips button.cy[aria-pressed="true"] { background: var(--cy); border-color: var(--cy); color: var(--cy-ink); }
+.cy-exp { display: flex !important; align-items: center; gap: 8px; font-size: 14px; }
+.cy-set .cy-stp b.num { font: 600 24px var(--serif); }

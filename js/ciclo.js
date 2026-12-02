@@ -1,0 +1,157 @@
+// Ciclo mestruale (facoltativo, spento di base): serve a spiegare i cali di forza nei grafici.
+// Dati in S.ciclo = { on, durata, giorni, chiedi, inizi: ['AAAA-MM-GG', …] }; la risposta di fine allenamento sta in sess.ciclo.
+// Restano sul telefono: entrano nel backup completo, nell'export per Claude solo se scelto.
+
+const DAY = 864e5;
+const t = (iso) => Date.parse(iso + 'T12:00:00Z');
+const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+export const addD = (d, n) => iso(t(d) + n * DAY);
+const diff = (a, b) => Math.round((t(a) - t(b)) / DAY);
+
+export function ciclo(S) {
+  const c = S.ciclo && typeof S.ciclo === 'object' ? S.ciclo : {};
+  return {
+    on: !!c.on, chiedi: c.chiedi !== false,
+    durata: Number.isFinite(c.durata) ? c.durata : 28, giorni: Number.isFinite(c.giorni) ? c.giorni : 5,
+    inizi: Array.isArray(c.inizi) ? c.inizi.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort() : [],
+  };
+}
+export function setCiclo(S, patch) { S.ciclo = { ...ciclo(S), ...patch }; }
+
+// inizio del ciclo che comprende il giorno d come giorno di mestruazioni, o null
+export function inizioDi(c, d) {
+  for (let i = c.inizi.length - 1; i >= 0; i--) { const k = diff(d, c.inizi[i]); if (k >= 0 && k < c.giorni) return c.inizi[i]; if (k >= c.giorni) break; }
+  return null;
+}
+export const inCiclo = (c, d) => inizioDi(c, d) != null;
+// giorno del ciclo (1 = primo giorno di mestruazioni), contato dall'ultimo inizio
+export function giornoCiclo(c, d) {
+  const last = c.inizi.filter((x) => x <= d).pop();
+  if (!last) return null;
+  const n = diff(d, last) + 1;
+  return n <= Math.max(c.durata * 2, 60) ? n : null;
+}
+export function prossimo(c, oggi) {
+  const last = c.inizi.filter((x) => x <= oggi).pop();
+  if (!last) return null;
+  let p = addD(last, c.durata);
+  while (p < oggi) p = addD(p, c.durata);
+  return p;
+}
+// tocco su un giorno: se è già nel ciclo lo toglie, altrimenti segna lì l'inizio
+export function tocca(S, d) {
+  const c = ciclo(S);
+  const st = inizioDi(c, d);
+  if (st) { setCiclo(S, { inizi: c.inizi.filter((x) => x !== st) }); return 'tolto'; }
+  // un nuovo inizio assorbe quelli troppo vicini (stesso ciclo segnato male)
+  setCiclo(S, { inizi: [...c.inizi.filter((x) => Math.abs(diff(x, d)) >= c.giorni), d].sort() });
+  return 'segnato';
+}
+// la seduta era in ciclo? prima la risposta data a fine allenamento, poi il calendario
+export function sessInCiclo(c, sess) {
+  if (sess.ciclo && typeof sess.ciclo.si === 'boolean') return sess.ciclo.si;
+  return inCiclo(c, sess.data);
+}
+// fasce per lineChart su asse a settimane: [{x0, x1, label}]
+export function fasceSettimane(globali, inCycle) {
+  const gs = [...new Set(globali)].sort((a, b) => a - b).filter(inCycle);
+  const out = [];
+  for (const g of gs) { const l = out[out.length - 1]; if (l && g - l.g1 === 1) { l.g1 = g; l.x1 = g + 0.45; } else out.push({ g1: g, x0: g - 0.45, x1: g + 0.45, label: 'ciclo' }); }
+  return out;
+}
+
+export const CICLO_LEGEND = `<div class="chart-legend cy-leg"><span class="pt"><i></i>seduta</span><span class="pt cy"><i></i>seduta in ciclo</span><span class="band"><i></i>ciclo</span></div>`;
+
+const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+let mese = null; // 'AAAA-MM'
+
+export function calendarioHTML(S, oggi) {
+  const c = ciclo(S);
+  if (!mese) mese = oggi.slice(0, 7);
+  const [Y, M] = mese.split('-').map(Number);
+  const first = `${mese}-01`, nDays = new Date(Date.UTC(Y, M, 0)).getUTCDate();
+  const lead = (new Date(t(first)).getUTCDay() + 6) % 7;
+  const allen = new Set((S.sessions || []).filter((x) => x.chiusa).map((x) => x.data));
+  let g = '';
+  for (let i = 0; i < lead; i++) g += '<span></span>';
+  for (let d = 1; d <= nDays; d++) {
+    const k = `${mese}-${String(d).padStart(2, '0')}`;
+    const on = inCiclo(c, k), fut = k > oggi;
+    g += `<button data-cyd="${k}" class="${on ? 'on' : ''}${k === oggi ? ' today' : ''}" ${fut ? 'disabled' : ''} aria-pressed="${on}" aria-label="${d} ${MESI[M - 1]}${on ? ', ciclo' : ''}${allen.has(k) ? ', allenamento' : ''}">${d}${allen.has(k) ? '<i></i>' : ''}</button>`;
+  }
+  const gn = giornoCiclo(c, oggi), pr = prossimo(c, oggi);
+  const prTxt = pr ? new Date(t(pr)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('.', '') : '–';
+  return `<div class="cy-cal">
+    <div class="cy-mh"><button class="cy-nav" data-cym="-1" aria-label="Mese prima">‹</button><h3>${MESI[M - 1]} ${Y}</h3><button class="cy-nav" data-cym="1" aria-label="Mese dopo" ${mese >= oggi.slice(0, 7) ? 'disabled' : ''}>›</button></div>
+    <div class="cy-grid cy-wd">${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((x) => `<span>${x}</span>`).join('')}</div>
+    <div class="cy-grid">${g}</div>
+    <div class="cy-leg2"><span class="m"><i></i>mestruazioni</span><span class="a"><i></i>allenamento</span></div>
+    <div class="cy-now"><div><small>Oggi</small><b>${gn ? `giorno ${gn}` : '–'}</b></div><div><small>Prossimo</small><b>${prTxt}${pr ? ' <em>circa</em>' : ''}</b></div></div>
+    <button class="btn primary block" id="cyToday">Segna inizio ciclo oggi</button>
+    <p class="fine">Tocca il primo giorno: i ${c.giorni} giorni di mestruazioni si segnano da soli. Per correggere tocca un giorno già segnato, poi quello giusto.</p></div>`;
+}
+export function bindCalendario(S, oggi, { save, route, toast }) {
+  document.querySelectorAll('[data-cym]').forEach((b) => { b.onclick = () => {
+    const [Y, M] = mese.split('-').map(Number); const d = new Date(Date.UTC(Y, M - 1 + +b.dataset.cym, 1)); mese = iso(d.getTime()).slice(0, 7); route();
+  }; });
+  document.querySelectorAll('[data-cyd]').forEach((b) => { b.onclick = () => { tocca(S, b.dataset.cyd); save(); route(); }; });
+  const td = document.getElementById('cyToday');
+  if (td) td.onclick = () => {
+    const c = ciclo(S);
+    if (c.inizi.includes(oggi)) { toast('Oggi è già segnato come inizio'); return; }
+    if (inCiclo(c, oggi)) tocca(S, oggi); // toglie il ciclo che comprendeva oggi
+    tocca(S, oggi); save(); mese = oggi.slice(0, 7); toast('Inizio ciclo segnato oggi'); route();
+  };
+}
+
+export function impostazioniHTML(S) {
+  const c = ciclo(S);
+  const sw = (id, on, lbl) => `<button class="tgl" id="${id}" role="switch" aria-checked="${on}" aria-label="${lbl}"><i></i></button>`;
+  const stp = (k, v, lbl) => `<span class="cy-stp"><button data-cys="${k}" data-d="-1" aria-label="Meno ${lbl}">−</button><b class="num">${v}</b><button data-cys="${k}" data-d="1" aria-label="Più ${lbl}">+</button></span>`;
+  let h = `<div class="cy-set">
+    <div class="cy-row"><div class="grow"><b>Segna il ciclo</b><small>Mostra i giorni del ciclo nei grafici, per capire i cali di forza</small></div>${sw('cyOn', c.on, 'Segna il ciclo')}</div>`;
+  if (c.on) h += `
+    <div class="cy-row"><div class="grow"><b>Durata del ciclo</b><small>Dal primo giorno al successivo</small></div>${stp('durata', c.durata, 'giorni di ciclo')}</div>
+    <div class="cy-row"><div class="grow"><b>Giorni di mestruazioni</b></div>${stp('giorni', c.giorni, 'giorni di mestruazioni')}</div>
+    <div class="cy-row"><div class="grow"><b>Chiedi a fine allenamento</b></div>${sw('cyAsk', c.chiedi, 'Chiedi a fine allenamento')}</div>`;
+  h += `<div class="cy-note"><b>Resta solo su questo telefono</b>Entra nel backup completo, ma non nell'export per Claude a meno che tu non lo scelga.</div></div>`;
+  return h;
+}
+export function bindImpostazioni(S, { save, route }) {
+  const on = document.getElementById('cyOn');
+  if (on) on.onclick = () => { setCiclo(S, { on: !ciclo(S).on }); save(); route(); };
+  const ask = document.getElementById('cyAsk');
+  if (ask) ask.onclick = () => { setCiclo(S, { chiedi: !ciclo(S).chiedi }); save(); route(); };
+  document.querySelectorAll('[data-cys]').forEach((b) => { b.onclick = () => {
+    const k = b.dataset.cys, c = ciclo(S), lim = k === 'durata' ? [15, 60] : [1, 10];
+    setCiclo(S, { [k]: Math.min(lim[1], Math.max(lim[0], c[k] + +b.dataset.d)) }); save(); route();
+  }; });
+}
+
+// domanda a fine allenamento
+const COME = [['bene', 'Bene'], ['stanca', 'Un po\' stanca'], ['dolori', 'Dolori']];
+export function domandaHTML(S, sess) {
+  const c = ciclo(S);
+  if (!c.on || !c.chiedi) return '';
+  const si = sessInCiclo(c, sess);
+  const gn = si ? giornoCiclo(c, sess.data) || 1 : giornoCiclo(c, sess.data);
+  const come = sess.ciclo && sess.ciclo.come;
+  return `<div class="cy-ask"><h4>Oggi sei in ciclo?</h4><p class="fine">Serve a spiegare i carichi nei grafici</p>
+    <div class="cy-chips"><button data-cya="no" aria-pressed="${!si}">No</button><button data-cya="si" class="cy" aria-pressed="${si}">Sì${si && gn ? ` · giorno ${gn}` : ''}</button></div>
+    <h4>Come ti sei sentita?</h4>
+    <div class="cy-chips">${COME.map(([k, l]) => `<button data-cyc="${k}" aria-pressed="${come === k}">${l}</button>`).join('')}</div>
+    <p class="fine">Se il ciclo era già segnato nel calendario, la risposta è già selezionata.</p></div>`;
+}
+export function bindDomanda(S, sess, { save, route }) {
+  document.querySelectorAll('[data-cya]').forEach((b) => { b.onclick = () => {
+    const si = b.dataset.cya === 'si', c = ciclo(S);
+    sess.ciclo = { ...(sess.ciclo || {}), si };
+    if (si && !inCiclo(c, sess.data)) tocca(S, sess.data); // un «sì» segna il giorno nel calendario
+    save(); route();
+  }; });
+  document.querySelectorAll('[data-cyc]').forEach((b) => { b.onclick = () => {
+    const cur = sess.ciclo && sess.ciclo.come;
+    sess.ciclo = { ...(sess.ciclo || { si: sessInCiclo(ciclo(S), sess) }), come: cur === b.dataset.cyc ? null : b.dataset.cyc };
+    save(); route();
+  }; });
+}

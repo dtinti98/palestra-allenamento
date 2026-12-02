@@ -17,7 +17,7 @@ function yScale(min, max, H, top, bottom, ticks = 4) {
 }
 
 // serie: [{name, color, points:[{x, y, tip, hollow}], width, dash, dots, area}]
-export function lineChart({ series, width = 340, height = 180, xLabels = [], yFmt = (v) => nf(v), yMin, yMax, legend = true, endLabel = true, markers = [], labelRow = '' }) {
+export function lineChart({ series, width = 340, height = 180, xLabels = [], yFmt = (v) => nf(v), yMin, yMax, legend = true, endLabel = true, markers = [], labelRow = '', bands = [] }) {
   const all = series.flatMap((s) => s.points);
   if (!all.length) return '<div class="chart-empty">Nessun dato</div>';
   const P = { l: 38, r: 14, t: markers.length ? 26 : 12, b: labelRow ? 40 : 24 };
@@ -27,6 +27,12 @@ export function lineChart({ series, width = 340, height = 180, xLabels = [], yFm
   const { Y, ticks } = yScale(yMin ?? Math.min(...ys), yMax ?? Math.max(...ys), height, P.t, P.b);
   const X = (v) => P.l + (x1 === x0 ? 0.5 : (v - x0) / (x1 - x0)) * (width - P.l - P.r);
   let g = '';
+  // fasce verticali (es. giorni del ciclo), sotto a tutto
+  for (const b of bands) {
+    const a = Math.max(P.l, X(b.x0)), z = Math.min(width - P.r, X(b.x1));
+    if (z - a < 1) continue;
+    g += `<rect x="${a.toFixed(1)}" y="${P.t}" width="${(z - a).toFixed(1)}" height="${height - P.b - P.t}" class="band"/>${b.label && z - a > 18 ? `<text x="${((a + z) / 2).toFixed(1)}" y="${P.t + 11}" text-anchor="middle" class="ax bandl">${esc(b.label)}</text>` : ''}`;
+  }
   for (const v of ticks) g += `<line x1="${P.l}" x2="${width - P.r}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/><text x="${P.l - 6}" y="${Y(v) + 4}" text-anchor="end" class="ax">${esc(yFmt(v))}</text>`;
   // linee verticali (es. cambio scheda) con etichette ai due lati
   for (const m of markers) { const x = X(m.x); g += `<line x1="${x}" x2="${x}" y1="${P.t - 14}" y2="${height - P.b}" class="mark"/>${m.left ? `<text x="${x - 4}" y="${P.t - 16}" text-anchor="end" class="ax mk">${esc(m.left)}</text>` : ''}${m.right ? `<text x="${x + 4}" y="${P.t - 16}" class="ax mk">${esc(m.right)}</text>` : ''}`; }
@@ -39,7 +45,7 @@ export function lineChart({ series, width = 340, height = 180, xLabels = [], yFm
     if (s.area) g += `<path d="${d}L${X(pts[pts.length - 1].x)},${height - P.b}L${X(pts[0].x)},${height - P.b}Z" fill="${s.color}" opacity=".12"/>`;
     g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2.2}" stroke-linejoin="round" stroke-linecap="round" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''} ${s.opacity ? `opacity="${s.opacity}"` : ''}/>`;
     if (s.dots !== false) for (const p of pts) {
-      g += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${s.r || 3.6}" fill="${p.hollow ? 'var(--surface)' : s.dotFill || 'var(--surface)'}" stroke="${s.color}" stroke-width="2" data-tip="${esc(p.tip || '')}"/>`;
+      g += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${s.r || 3.6}" fill="${p.ring || p.hollow ? 'var(--surface)' : p.fill || s.dotFill || 'var(--surface)'}" stroke="${p.ring || s.color}" stroke-width="2" data-tip="${esc(p.tip || '')}"/>`;
       if (p.label) g += labelRow ? `<text x="${X(p.x)}" y="${height - 24}" text-anchor="middle" class="ax rowl">${esc(p.label)}</text>` : `<text x="${X(p.x)}" y="${Y(p.y) + 15}" text-anchor="middle" class="ax small">${esc(p.label)}</text>`;
     }
     if (s.dots === false) for (const p of pts) g += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="7" fill="transparent" data-tip="${esc(p.tip || '')}"/>`;
