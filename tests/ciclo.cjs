@@ -36,7 +36,14 @@ const ok = (m) => console.log('  ✓ ' + m), ko = (m) => { bad++; console.log(' 
     on.join(',') === '16,17,18,19,20' ? ok('tocco il 16: segna dal 16 al 20') : ko('giorni segnati ' + on);
     await over('calendario');
     await p.click(`[data-cyd="${pm}-18"]`); await p.waitForTimeout(150);
-    (await p.$$('[data-cyd].on')).length === 0 ? ok('tocco un giorno segnato: lo toglie') : ko('non tolto');
+    (await p.$('.cy-edit')) ? ok('tocco un giorno segnato: si apre «Correggi questo ciclo»') : ko('modifica non aperta');
+    await p.click('[data-cye="inizio"][data-d="-1"]'); await p.waitForTimeout(100);
+    await p.click('[data-cye="fine"][data-d="1"]'); await p.waitForTimeout(100); await p.click('[data-cye="fine"][data-d="1"]'); await p.waitForTimeout(100);
+    const on2 = await p.$$eval('[data-cyd].on', (xs) => xs.map((x) => x.dataset.cyd.slice(8)));
+    on2.join(',') === '15,16,17,18,19,20,21,22' ? ok('date corrette: dal 15 al 22') : ko('dopo la modifica ' + on2);
+    await over('modifica ciclo');
+    await p.click('#cyDel'); await p.waitForTimeout(150);
+    (await p.$$('[data-cyd].on')).length === 0 ? ok('«Togli questo ciclo» lo toglie') : ko('non tolto');
     await p.click(`[data-cyd="${pm}-16"]`); await p.waitForTimeout(150);
 
     // ciclo passato sulle settimane del diario, per i grafici
@@ -72,6 +79,18 @@ const ok = (m) => console.log('  ✓ ' + m), ko = (m) => { bad++; console.log(' 
     await go('#/storico/impostazioni');
     const th = await p.$eval('#theme', (x) => x.scrollWidth <= x.clientWidth + 1);
     th ? ok('Tema: «Automatico» non tagliato') : ko('Tema tagliato');
+    // dopo un «No» non si richiede fino a ridosso del prossimo ciclo
+    await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('palestra.v1')); const d = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+      s.ciclo.inizi = [d(6)]; s.ciclo.lung = {}; s.sessions = s.sessions.map((x) => ({ ...x, ciclo: undefined })); s.sessions.push({ id: 'no1', libero: true, chiusa: true, data: d(1), lista: [], esercizi: {}, ciclo: { si: false } }); localStorage.setItem('palestra.v1', JSON.stringify(s)); });
+    await p.reload(); await p.waitForTimeout(250);
+    await go('#/giorno/B'); await p.click('#start'); await p.waitForTimeout(250);
+    await p.fill('.set.cur [data-f=load]', '40').catch(() => {}); await p.fill('.set.cur [data-f=reps]', '8').catch(() => {}); await p.click('#doneSet'); await p.waitForTimeout(120);
+    await go('#/riepilogo');
+    !(await p.$('.cy-ask')) ? ok('dopo un «No», lontano dal prossimo ciclo: nessuna domanda') : ko('domanda ripetuta');
+    await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('palestra.v1')); s.ciclo.inizi = [new Date(Date.now() - 26 * 864e5).toISOString().slice(0, 10)]; localStorage.setItem('palestra.v1', JSON.stringify(s)); });
+    await p.reload(); await p.waitForTimeout(250);
+    (await p.$('.cy-ask')) ? ok('a ridosso del prossimo ciclo: la domanda torna') : ko('domanda assente vicino al ciclo');
+    await p.click('#close'); await p.waitForTimeout(200);
     // export per Claude: casella, spenta di base
     await go('#/storico/impostazioni');
     const cb = await p.$('#expCy');

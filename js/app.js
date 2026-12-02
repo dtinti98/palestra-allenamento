@@ -1402,7 +1402,7 @@ function cyWeeks() {
   if (cyCache) return cyCache;
   const c = CY.ciclo(S);
   const st = makeStats(DATA, S, todayISO());
-  const days = new Set(c.inizi.flatMap((d) => Array.from({ length: c.giorni }, (_, k) => addDays(d, k))));
+  const days = CY.giorniSet(c);
   return (cyCache = { c, has: (g) => { const m = st.monday(g); for (let k = 0; k < 7; k++) if (days.has(addDays(m, k))) return true; return false; } });
 }
 function cyBands(globali) {
@@ -1610,7 +1610,7 @@ function buildExport(per, key) {
     settimane: weeks.map((w) => ({ settimana: w.settimana, riepilogo: w.riepilogo, diario: w.diario, liberi: w.liberi })),
     testo: [`Export ${etichetta}`, ...weeks.map((w) => w.testo)].join('\n\n————\n\n'),
     sessions: weeks.flatMap((w) => w.sessions).map((x) => { if (expCiclo && CY.ciclo(S).on) return x; const { ciclo, ...o } = x; return o; }),
-    ...(expCiclo && CY.ciclo(S).on ? { ciclo: (() => { const c = CY.ciclo(S); return { durata: c.durata, giorni: c.giorni, inizi: c.inizi.filter((d) => !dal || (d >= addDays(dal, -c.giorni) && d <= al)), nota: 'Primo giorno di ogni ciclo; i giorni di mestruazioni sono «giorni» a partire da lì. sessions[].ciclo = risposta a fine allenamento.' }; })() } : {}),
+    ...(expCiclo && CY.ciclo(S).on ? { ciclo: (() => { const c = CY.ciclo(S); return { durata: c.durata, giorni: c.giorni, lung: c.lung, inizi: c.inizi.filter((d) => !dal || (d >= addDays(dal, -c.giorni) && d <= al)), nota: 'Primo giorno di ogni ciclo; i giorni di mestruazioni sono «giorni» a partire da lì. sessions[].ciclo = risposta a fine allenamento.' }; })() } : {}),
     pesate: weeks.flatMap((w) => w.pesate), misure: weeks.flatMap((w) => w.misure),
   };
 }
@@ -1698,7 +1698,7 @@ function bindImport() {
         const o = { data: m.data }; for (const [k] of MISURE) if (typeof m[k] === 'number') o[k] = m[k]; return o;
       }).filter((m) => Object.keys(m).length > 1);
       S.misure = [...(S.misure || []), ...addM];
-      if (d.ciclo && typeof d.ciclo === 'object') { const a = CY.ciclo(S), b = CY.ciclo({ ciclo: d.ciclo }); CY.setCiclo(S, S.ciclo ? { inizi: [...new Set([...a.inizi, ...b.inizi])].sort() } : { ...b }); }
+      if (d.ciclo && typeof d.ciclo === 'object') { const a = CY.ciclo(S), b = CY.ciclo({ ciclo: d.ciclo }); CY.setCiclo(S, S.ciclo ? { inizi: [...new Set([...a.inizi, ...b.inizi])].sort(), lung: { ...b.lung, ...a.lung } } : { ...b }); }
       if (d.settings && typeof d.settings === 'object') for (const [k, v] of Object.entries(d.settings)) if (S.settings[k] == null && v != null) S.settings[k] = v;
       save(); applyTheme();
       const parts = [];

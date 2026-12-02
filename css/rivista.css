@@ -675,3 +675,13 @@ body.calc-open { overflow: hidden; }
 .set-rows select { width: auto; max-width: 60%; flex: none; padding-right: 4px; }
 .stabs.less { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
 .stabs.less.more { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+.cy-grid button.on.sel { box-shadow: inset 0 0 0 2px var(--text); }
+.cy-edit { border-top: 1px solid var(--line); padding-top: 12px; }
+.cy-edit h4 { font-size: 16px; font-weight: 600; margin: 0; }
+.cy-edit .fine { margin: 2px 0 4px; }
+.cy-edit .cy-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cy-edit .cy-row b { font-weight: 500; font-size: 15px; }
+.cy-dt b { font: 600 18px var(--serif) !important; min-width: 74px; text-align: center; }
+.cy-stp button:disabled { opacity: .25; cursor: default; }
+.cy-edit .btn { margin-top: 14px; }
+.cy-edit .lk { display: block; margin: 12px auto 0; }

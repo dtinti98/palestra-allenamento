@@ -1,5 +1,5 @@
 // Ciclo mestruale (facoltativo, spento di base): serve a spiegare i cali di forza nei grafici.
-// Dati in S.ciclo = { on, durata, giorni, chiedi, inizi: ['AAAA-MM-GG', …] }; la risposta di fine allenamento sta in sess.ciclo.
+// Dati in S.ciclo = { on, durata, giorni, chiedi, inizi: ['AAAA-MM-GG', …], lung: { inizio: giorni } } (lung: cicli corretti a mano); la risposta di fine allenamento sta in sess.ciclo.
 // Restano sul telefono: entrano nel backup completo, nell'export per Claude solo se scelto.
 
 const DAY = 864e5;
@@ -14,14 +14,32 @@ export function ciclo(S) {
     on: !!c.on, chiedi: c.chiedi !== false,
     durata: Number.isFinite(c.durata) ? c.durata : 28, giorni: Number.isFinite(c.giorni) ? c.giorni : 5,
     inizi: Array.isArray(c.inizi) ? c.inizi.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort() : [],
+    lung: c.lung && typeof c.lung === 'object' ? c.lung : {},
   };
 }
 export function setCiclo(S, patch) { S.ciclo = { ...ciclo(S), ...patch }; }
 
 // inizio del ciclo che comprende il giorno d come giorno di mestruazioni, o null
+export const lungDi = (c, s) => (Number.isFinite(c.lung[s]) ? c.lung[s] : c.giorni);
+export const fineDi = (c, s) => addD(s, lungDi(c, s) - 1);
 export function inizioDi(c, d) {
-  for (let i = c.inizi.length - 1; i >= 0; i--) { const k = diff(d, c.inizi[i]); if (k >= 0 && k < c.giorni) return c.inizi[i]; if (k >= c.giorni) break; }
+  for (let i = c.inizi.length - 1; i >= 0; i--) { const k = diff(d, c.inizi[i]); if (k >= 0 && k < lungDi(c, c.inizi[i])) return c.inizi[i]; }
   return null;
+}
+// tutti i giorni di mestruazioni segnati
+export const giorniSet = (c) => new Set(c.inizi.flatMap((s) => Array.from({ length: lungDi(c, s) }, (_, k) => addD(s, k))));
+// corregge un ciclo: nuovo primo e ultimo giorno (null = toglie il ciclo)
+export function correggi(S, vecchio, inizio, fine) {
+  const c = ciclo(S);
+  const lung = { ...c.lung }; delete lung[vecchio];
+  let inizi = c.inizi.filter((x) => x !== vecchio);
+  if (inizio) {
+    const n = diff(fine, inizio) + 1;
+    inizi = [...inizi.filter((x) => x < inizio ? diff(inizio, x) >= lungDi(c, x) : diff(x, fine) > 0), inizio].sort();
+    if (n !== c.giorni) lung[inizio] = n;
+  }
+  for (const k of Object.keys(lung)) if (!inizi.includes(k)) delete lung[k];
+  setCiclo(S, { inizi, lung });
 }
 export const inCiclo = (c, d) => inizioDi(c, d) != null;
 // giorno del ciclo (1 = primo giorno di mestruazioni), contato dall'ultimo inizio
@@ -42,7 +60,7 @@ export function prossimo(c, oggi) {
 export function tocca(S, d) {
   const c = ciclo(S);
   const st = inizioDi(c, d);
-  if (st) { setCiclo(S, { inizi: c.inizi.filter((x) => x !== st) }); return 'tolto'; }
+  if (st) { correggi(S, st, null); return 'tolto'; }
   // un nuovo inizio assorbe quelli troppo vicini (stesso ciclo segnato male)
   setCiclo(S, { inizi: [...c.inizi.filter((x) => Math.abs(diff(x, d)) >= c.giorni), d].sort() });
   return 'segnato';
@@ -64,6 +82,7 @@ export const CICLO_LEGEND = `<div class="chart-legend cy-leg"><span class="pt"><
 
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 let mese = null; // 'AAAA-MM'
+let sel = null; // inizio del ciclo che si sta correggendo
 
 export function calendarioHTML(S, oggi) {
   const c = ciclo(S);
@@ -76,8 +95,8 @@ export function calendarioHTML(S, oggi) {
   for (let i = 0; i < lead; i++) g += '<span></span>';
   for (let d = 1; d <= nDays; d++) {
     const k = `${mese}-${String(d).padStart(2, '0')}`;
-    const on = inCiclo(c, k), fut = k > oggi;
-    g += `<button data-cyd="${k}" class="${on ? 'on' : ''}${k === oggi ? ' today' : ''}" ${fut ? 'disabled' : ''} aria-pressed="${on}" aria-label="${d} ${MESI[M - 1]}${on ? ', ciclo' : ''}${allen.has(k) ? ', allenamento' : ''}">${d}${allen.has(k) ? '<i></i>' : ''}</button>`;
+    const on = inCiclo(c, k), fut = k > oggi, isSel = on && sel && inizioDi(c, k) === sel;
+    g += `<button data-cyd="${k}" class="${on ? 'on' : ''}${isSel ? ' sel' : ''}${k === oggi ? ' today' : ''}" ${fut ? 'disabled' : ''} aria-pressed="${on}" aria-label="${d} ${MESI[M - 1]}${on ? ', ciclo' : ''}${allen.has(k) ? ', allenamento' : ''}">${d}${allen.has(k) ? '<i></i>' : ''}</button>`;
   }
   const gn = giornoCiclo(c, oggi), pr = prossimo(c, oggi);
   const prTxt = pr ? new Date(t(pr)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('.', '') : '–';
@@ -87,20 +106,41 @@ export function calendarioHTML(S, oggi) {
     <div class="cy-grid">${g}</div>
     <div class="cy-leg2"><span class="m"><i></i>mestruazioni</span><span class="a"><i></i>allenamento</span></div>
     <div class="cy-now"><div><small>Oggi</small><b>${gn ? `giorno ${gn}` : '–'}</b></div><div><small>Prossimo</small><b>${prTxt}${pr ? ' <em>circa</em>' : ''}</b></div></div>
-    <button class="btn primary block" id="cyToday">Segna inizio ciclo oggi</button>
-    <p class="fine">Tocca il primo giorno: i ${c.giorni} giorni di mestruazioni si segnano da soli. Per correggere tocca un giorno già segnato, poi quello giusto.</p></div>`;
+    ${sel && c.inizi.includes(sel) ? editHTML(c, sel, oggi) : `<button class="btn primary block" id="cyToday">Segna inizio ciclo oggi</button>
+    <p class="fine">Tocca il primo giorno: i ${c.giorni} giorni di mestruazioni si segnano da soli. Per cambiare le date tocca un giorno già segnato.</p>`}</div>`;
+}
+const dTxt = (d) => new Date(t(d)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('.', '');
+function editHTML(c, s, oggi) {
+  const f = fineDi(c, s), n = lungDi(c, s);
+  const row = (k, lbl, d, minus, plus) => `<div class="cy-row"><div class="grow"><b>${lbl}</b></div><span class="cy-stp cy-dt"><button data-cye="${k}" data-d="-1" ${minus ? '' : 'disabled'} aria-label="${lbl}: un giorno prima">‹</button><b>${dTxt(d)}</b><button data-cye="${k}" data-d="1" ${plus ? '' : 'disabled'} aria-label="${lbl}: un giorno dopo">›</button></span></div>`;
+  return `<div class="cy-edit"><h4>Correggi questo ciclo</h4><p class="fine">${n} ${n === 1 ? 'giorno' : 'giorni'} di mestruazioni</p>
+    ${row('inizio', 'Primo giorno', s, true, n > 1)}${row('fine', 'Ultimo giorno', f, n > 1, f < oggi && n < 15)}
+    <button class="btn primary block" id="cyDone">Fatto</button><button class="lk danger" id="cyDel">Togli questo ciclo</button></div>`;
 }
 export function bindCalendario(S, oggi, { save, route, toast }) {
+  document.querySelectorAll('[data-cye]').forEach((b) => { b.onclick = () => {
+    const c = ciclo(S); let s = sel, f = fineDi(c, sel);
+    if (b.dataset.cye === 'inizio') s = addD(s, +b.dataset.d); else f = addD(f, +b.dataset.d);
+    if (s > f || f > oggi) return;
+    correggi(S, sel, s, f); sel = s; save(); route();
+  }; });
+  const dn = document.getElementById('cyDone'); if (dn) dn.onclick = () => { sel = null; route(); };
+  const dl = document.getElementById('cyDel'); if (dl) dl.onclick = () => { correggi(S, sel, null); sel = null; save(); toast('Ciclo tolto'); route(); };
   document.querySelectorAll('[data-cym]').forEach((b) => { b.onclick = () => {
     const [Y, M] = mese.split('-').map(Number); const d = new Date(Date.UTC(Y, M - 1 + +b.dataset.cym, 1)); mese = iso(d.getTime()).slice(0, 7); route();
   }; });
-  document.querySelectorAll('[data-cyd]').forEach((b) => { b.onclick = () => { tocca(S, b.dataset.cyd); save(); route(); }; });
+  document.querySelectorAll('[data-cyd]').forEach((b) => { b.onclick = () => {
+    const d = b.dataset.cyd, st = inizioDi(ciclo(S), d);
+    if (st) { sel = sel === st ? null : st; route(); return; } // tocco su un ciclo: lo apre per correggerlo
+    tocca(S, d); sel = null; save(); route();
+  }; });
   const td = document.getElementById('cyToday');
   if (td) td.onclick = () => {
     const c = ciclo(S);
     if (c.inizi.includes(oggi)) { toast('Oggi è già segnato come inizio'); return; }
-    if (inCiclo(c, oggi)) tocca(S, oggi); // toglie il ciclo che comprendeva oggi
-    tocca(S, oggi); save(); mese = oggi.slice(0, 7); toast('Inizio ciclo segnato oggi'); route();
+    const st = inizioDi(c, oggi);
+    if (st) correggi(S, st, null); // toglie il ciclo che comprendeva oggi
+    tocca(S, oggi); sel = null; save(); mese = oggi.slice(0, 7); toast('Inizio ciclo segnato oggi'); route();
   };
 }
 
@@ -130,9 +170,21 @@ export function bindImpostazioni(S, { save, route }) {
 
 // domanda a fine allenamento
 const COME = [['bene', 'Bene'], ['stanca', 'Un po\' stanca'], ['dolori', 'Dolori']];
+export function daChiedere(S, sess) {
+  const c = ciclo(S);
+  if (!c.on || !c.chiedi) return false;
+  if (sess.ciclo && typeof sess.ciclo.si === 'boolean') return true; // già risposto: si può cambiare
+  if (inCiclo(c, sess.data)) return true;
+  const no = (S.sessions || []).filter((x) => x.id !== sess.id && x.chiusa && x.data <= sess.data && x.ciclo && x.ciclo.si === false).map((x) => x.data).sort().pop();
+  if (!no) return true;
+  const last = c.inizi.filter((x) => x <= sess.data).pop();
+  if (last && last > no) return true; // il «no» è di prima dell'ultimo ciclo
+  if (!last) return sess.data >= addD(no, 7); // senza date da cui prevedere: di nuovo dopo una settimana
+  return sess.data >= addD(last, c.durata - 3); // a ridosso del prossimo inizio previsto
+}
 export function domandaHTML(S, sess) {
   const c = ciclo(S);
-  if (!c.on || !c.chiedi) return '';
+  if (!daChiedere(S, sess)) return '';
   const si = sessInCiclo(c, sess);
   const gn = si ? giornoCiclo(c, sess.data) || 1 : giornoCiclo(c, sess.data);
   const come = sess.ciclo && sess.ciclo.come;
@@ -144,9 +196,10 @@ export function domandaHTML(S, sess) {
 }
 export function bindDomanda(S, sess, { save, route }) {
   document.querySelectorAll('[data-cya]').forEach((b) => { b.onclick = () => {
-    const si = b.dataset.cya === 'si', c = ciclo(S);
-    sess.ciclo = { ...(sess.ciclo || {}), si };
-    if (si && !inCiclo(c, sess.data)) tocca(S, sess.data); // un «sì» segna il giorno nel calendario
+    const si = b.dataset.cya === 'si', c = ciclo(S), prima = sess.ciclo || {};
+    sess.ciclo = { ...prima, si };
+    if (si && !inCiclo(c, sess.data)) { tocca(S, sess.data); sess.ciclo.segnato = true; } // un «sì» segna il giorno nel calendario
+    if (!si && prima.segnato) { if (c.inizi.includes(sess.data)) correggi(S, sess.data, null); delete sess.ciclo.segnato; } // ripensamento: toglie quello appena segnato
     save(); route();
   }; });
   document.querySelectorAll('[data-cyc]').forEach((b) => { b.onclick = () => {
