@@ -13,7 +13,7 @@ export const ATTREZZI = [['cintura', 'Cintura'], ['fasce', 'Fasce'], ['straps', 
 export const ATTREZZI_LABEL = Object.fromEntries(ATTREZZI);
 const RECUPERI = ['30″', '45″', '60″', '75″', '90″', '2′', '2′30″', '3′', '4′'];
 export const TIPI_CARICO = [
-  ['barbell', 'Bilanciere'], ['machine', 'Macchina o cavi'], ['sum', 'Due manubri (somma)'], ['single', 'Un manubrio'],
+  ['barbell', 'Bilanciere'], ['machine', 'Macchina o cavi'], ['sum', 'Due manubri (somma)'], ['single', 'Un manubrio'], ['arm', 'Manubrio per braccio (×2)'],
   ['plate', 'Disco'], ['bw', 'Corpo libero + zavorra'], ['free', 'Altro'],
 ];
 // gruppo muscolare per i grafici dello Storico, dal muscolo principale

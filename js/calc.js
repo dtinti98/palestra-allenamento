@@ -104,9 +104,9 @@ export function openCalc(ctx) {
   if (!Array.isArray(T.dischi) || !T.dischi.length) T.dischi = [...DISCHI_STD];
   const tc = ctx.e.tipoCarico;
   const isBarbell = tc === 'barbell';
-  const nMan = tc === 'single' ? 1 : 2; // «un manubrio»: il carico è già quello del manubrio
+  const nMan = tc === 'single' || tc === 'arm' ? 1 : 2; // «un manubrio»: il carico è già quello del manubrio
   if (st.base === 'max' && ctx.massimale == null) st.base = 'oggi';
-  if (st.tot == null || st.forEx !== ctx.e.id) { st.tot = ctx.oggi ?? 60; st.forEx = ctx.e.id; st.kind = tc === 'sum' || tc === 'single' ? 'man' : 'bil'; }
+  if (st.tot == null || st.forEx !== ctx.e.id) { st.tot = ctx.oggi ?? 60; st.forEx = ctx.e.id; st.kind = tc === 'sum' || tc === 'single' || tc === 'arm' ? 'man' : 'bil'; }
   document.getElementById('calcOv')?.remove();
   const ov = document.createElement('div');
   ov.id = 'calcOv'; ov.className = 'calc-ov';

@@ -601,3 +601,11 @@ body.calc-open { overflow: hidden; }
 .c-pct-tg[aria-checked="true"] .chev { transform: rotate(-135deg); margin-top: 4px; }
 .c-from.off { background: none; border: 1px solid var(--line); padding: 2px 12px; }
 .c-from .c-pct-tg + .c-fb { margin-top: 6px; }
+/* come si conta il carico */
+.lt-pick { margin-top: 16px; }
+.lt-l { font: italic 500 14px var(--serif); color: var(--muted); margin-bottom: 6px; }
+.lt-segs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--text); border-radius: var(--radius); overflow: hidden; }
+.lt-segs button { border: 0; background: none; color: var(--text); min-height: 44px; padding: 4px; font: 500 14px var(--sans); cursor: pointer; }
+.lt-segs button + button { border-left: 1px solid var(--text); }
+.lt-segs button[aria-checked="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
+.lt-n { font-size: 13px; color: var(--muted); margin-top: 6px; }

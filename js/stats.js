@@ -38,7 +38,7 @@ export function makeStats(DATA, S, today) {
     const done = r.serie.filter((x) => x.fatto && x.carico != null);
     if (!done.length) return null;
     return { carico: Math.max(...done.map((x) => x.carico)), reps: avg(done.map((x) => x.reps ?? ex.reps)), serieFatte: done.length,
-      tonn: done.reduce((s, x) => s + x.carico * (x.reps ?? ex.reps), 0), fonte: 'app' };
+      tonn: done.reduce((s, x) => s + x.carico * (x.reps ?? ex.reps), 0) * (ex.tipoCarico === 'arm' ? 2 : 1), fonte: 'app' };
   };
   const carichi = [];
   for (const sch of DATA.schede) {
@@ -55,7 +55,7 @@ export function makeStats(DATA, S, today) {
         if (!date) continue;
         carichi.push({ scheda: sch.id, settimana: w, globale: gw(date), data: date, giorno: ex.giorno, esercizio: ex.nome, id: ex.id,
           gruppo: ex.gruppo, riferimento: ex.riferimento, serie: ex.serie, ...v,
-          tonn: v.tonnApp ?? ex.serie * (v.reps ?? ex.reps) * v.carico });
+          tonn: v.tonnApp ?? ex.serie * (v.reps ?? ex.reps) * v.carico * (ex.tipoCarico === 'arm' ? 2 : 1) });
       }
     }
   }

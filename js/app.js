@@ -37,7 +37,7 @@ const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.g
 const dShort = (iso) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }) : '');
 const dLong = (iso) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
 const STEP = { sum: 2, single: 1, barbell: 2.5, machine: 5, plate: 2.5, bw: 1.25, free: 1 };
-const LOAD_LABEL = { sum: 'kg (somma manubri)', single: 'kg (un manubrio)', barbell: 'kg', machine: 'kg', plate: 'kg (disco)', bw: 'zavorra kg', free: 'kg' };
+const LOAD_LABEL = { sum: 'kg (somma manubri)', single: 'kg (un manubrio)', arm: 'kg (per braccio)', barbell: 'kg', machine: 'kg', plate: 'kg (disco)', bw: 'zavorra kg', free: 'kg' };
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -549,7 +549,7 @@ function liberoExport(x) {
     const o = { esercizio: e.nome, id_movimento: e.illustrazione, muscolo_primario: L && L.primary ? L.primary[0] || null : null, tipo_carico: e.tipoCarico,
       serie: done.map((y) => ({ carico: y.carico, reps: y.reps })), carico_max: Math.max(...done.map((y) => y.carico)),
       reps_medie: Math.round((reps.reduce((a, b) => a + b, 0) / reps.length) * 100) / 100,
-      tonnellaggio: Math.round(done.reduce((a, y) => a + y.carico * (y.reps || 0), 0)) };
+      tonnellaggio: Math.round(done.reduce((a, y) => a + y.carico * (y.reps || 0), 0) * (e.tipoCarico === 'arm' ? 2 : 1)) };
     if (e.tipoCarico === 'bw') { o.zavorra = done[0].zavorra ?? 0; o.peso_corporeo = done[0].pesoCorporeo ?? x.pesoCorporeo; }
     esercizi.push(o);
   }
@@ -635,6 +635,13 @@ function renderSession() {
   const curSet = rec.serie.findIndex((x) => !x.fatto);
   const isBw = e.tipoCarico === 'bw';
   const lbl = LOAD_LABEL[e.tipoCarico] || 'kg';
+  // come si conta il carico: per braccio (raddoppiato nel tonnellaggio), somma dei manubri, bilanciere
+  if (['arm', 'single', 'sum', 'barbell'].includes(e.tipoCarico) && !e.libero) {
+    const lt = e.tipoCarico === 'single' ? null : e.tipoCarico; // «un manubrio» di prima: conta com'è finché non scegli
+    const ref = rec.serie[curSet >= 0 ? curSet : rec.serie.length - 1]?.carico ?? null;
+    h += `<div class="lt-pick"><div class="lt-l">Carico:</div><div class="lt-segs" role="radiogroup">${[['arm', 'Per braccio'], ['sum', 'Somma manubri'], ['barbell', 'Bilanciere']].map(([k, l]) => `<button data-lt="${k}" role="radio" aria-checked="${k === lt}">${l}</button>`).join('')}</div>
+      ${lt === 'arm' && ref != null ? `<div class="lt-n">${fmt(ref)} kg → ${fmt(ref * 2)} kg</div>` : ''}</div>`;
+  }
   h += `<div class="sets-hd"><span class="hd-n">Serie</span><span>${esc(lbl.charAt(0).toUpperCase() + lbl.slice(1))}</span><span>Rip.</span><span></span></div><div class="sets">`;
   rec.serie.forEach((x, i) => {
     const cl = x.fatto ? 'done' : i === curSet ? 'cur' : 'todo';
@@ -704,6 +711,7 @@ function renderSession() {
   const ssOn = document.getElementById('ssOn');
   if (ssOn) ssOn.onclick = () => { setSsLink(sch.id, sess.giorno, exs, e.id, true); route(); };
   document.getElementById('list').onclick = () => showList(sess, exs);
+  $app.querySelectorAll('[data-lt]').forEach((b) => { b.onclick = () => { e.tipoCarico = b.dataset.lt; save(); route(); }; });
   document.getElementById('calcBtn').onclick = () => {
     const k = isBw ? 'zavorra' : 'carico';
     const doneL = rec.serie.filter((x) => x.fatto && x[k] != null).map((x) => x[k]);
@@ -876,7 +884,11 @@ function sessionText(sess) {
 }
 function tonnage(sess) {
   let t = 0, n = 0;
-  for (const r of Object.values(sess.esercizi)) for (const x of r.serie) if (x.fatto && !r.saltato) { t += (x.carico || 0) * (x.reps || 0); n++; }
+  const lista = sess.libero ? sess.lista || [] : sessSch(sess)?.esercizi || [];
+  for (const [id, r] of Object.entries(sess.esercizi)) {
+    const k = lista.find((e) => String(e.id) === id)?.tipoCarico === 'arm' ? 2 : 1; // per braccio: conta i due lati
+    for (const x of r.serie) if (x.fatto && !r.saltato) { t += (x.carico || 0) * (x.reps || 0) * k; n++; }
+  }
   return { t: Math.round(t), n };
 }
 
@@ -1490,6 +1502,7 @@ function weekExport(mon, st) {
         reps, serie_fatte: done.length, serie_previste: e.serie,
       };
       if (carichi.length > 1) o.carichi_per_serie = done.map((y) => y.carico);
+      if (e.tipoCarico === 'arm') o.per_braccio = true;
       if (e.tipoCarico === 'bw') { o.zavorra = done[0].zavorra ?? 0; o.peso_corporeo = done[0].pesoCorporeo ?? x.pesoCorporeo; }
       righe.push(o);
     }
@@ -1542,7 +1555,7 @@ function buildExport(per, key) {
     tipo: 'palestra-export', versione: 2, creato: new Date().toISOString(),
     profilo: { nascita: S.settings.nascita || null, eta: etaAl(S.settings.nascita), altezza: S.settings.altezza || null },
     periodo: { tipo: per, chiave: key, etichetta, dal, al, settimane: weeks.length },
-    nota: 'Export dell\'app Palestra, diviso per settimane. Le celle si riferiscono al foglio «Allenamento» del Diario_palestra (carico in colonna E+settimana della scheda, ripetizioni medie in W+settimana). Pesate e misure vanno nel foglio «Peso e misure», sulla riga della data, nelle colonne indicate (grasso e viscerale in percentuale: nel foglio si scrivono come frazione, 13% = 0,13). Trazioni e dip: carico = peso corporeo + zavorra. Manubri: somma dei due, tranne gli esercizi per lato. «liberi»: allenamenti fuori scheda, senza celle del diario (foglio «Allenamenti liberi», tonnellaggio a parte).',
+    nota: 'Export dell\'app Palestra, diviso per settimane. Le celle si riferiscono al foglio «Allenamento» del Diario_palestra (carico in colonna E+settimana della scheda, ripetizioni medie in W+settimana). Pesate e misure vanno nel foglio «Peso e misure», sulla riga della data, nelle colonne indicate (grasso e viscerale in percentuale: nel foglio si scrivono come frazione, 13% = 0,13). Trazioni e dip: carico = peso corporeo + zavorra. Manubri: somma dei due, tranne gli esercizi per lato e quelli con «per_braccio» (carico di un manubrio, nel tonnellaggio conta doppio). «liberi»: allenamenti fuori scheda, senza celle del diario (foglio «Allenamenti liberi», tonnellaggio a parte).',
     settimane: weeks.map((w) => ({ settimana: w.settimana, riepilogo: w.riepilogo, diario: w.diario, liberi: w.liberi })),
     testo: [`Export ${etichetta}`, ...weeks.map((w) => w.testo)].join('\n\n————\n\n'),
     sessions: weeks.flatMap((w) => w.sessions), pesate: weeks.flatMap((w) => w.pesate), misure: weeks.flatMap((w) => w.misure),

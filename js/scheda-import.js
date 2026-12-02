@@ -8,7 +8,7 @@
 
 export const FORMATO = 'palestra-scheda';
 export const VERSIONE = 1;
-export const TIPI_CARICO_VALIDI = ['barbell', 'machine', 'sum', 'single', 'plate', 'bw', 'free'];
+export const TIPI_CARICO_VALIDI = ['barbell', 'machine', 'sum', 'single', 'arm', 'plate', 'bw', 'free'];
 const LETTERS = 'ABCDEFGHIJ'.split('');
 // attrezzatura da portare: stesse chiavi di ATTREZZI in js/editor.js (sovrascrivibili con opts.attrezzi)
 export const ATTREZZI_NOTI = [['cintura', 'Cintura'], ['fasce', 'Fasce'], ['straps', 'Straps'], ['cintura_zavorra', 'Cintura zavorra'], ['ginocchiere', 'Ginocchiere'],

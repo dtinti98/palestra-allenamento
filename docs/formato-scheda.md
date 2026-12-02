@@ -82,7 +82,7 @@ La lettera della giornata (A, B, C…) non si scrive: la dà la posizione nella 
 Il recupero si scrive in secondi e l'app lo mostra nella sua notazione: 90 → 90″, 120 → 2′, 150 → 2′30″.
 
 **Tipi di carico** (`tipoCarico`): `barbell` bilanciere · `machine` macchina o cavi · `sum` due manubri (si scrive la somma) ·
-`single` un manubrio · `plate` disco · `bw` corpo libero + zavorra (kg = zavorra) · `free` altro.
+`single` un manubrio · `arm` manubrio per braccio (scrivi un manubrio, nel tonnellaggio conta doppio) · `plate` disco · `bw` corpo libero + zavorra (kg = zavorra) · `free` altro.
 
 **Esercizio non in catalogo**: si usa un id nuovo in minuscolo con trattini bassi, più `nome` e `muscoli`.
 L'app lo crea tra gli esercizi tuoi (senza disegno, con la mappa dei muscoli). Muscoli validi:
