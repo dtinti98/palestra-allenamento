@@ -34,7 +34,11 @@ const ok = (m) => console.log('  ✓ ' + m), ko = (m) => { bad++; console.log(' 
     // somma: nessuna nota
     await p.click('[data-lt="sum"]'); await p.waitForTimeout(150);
     !(await p.$('.lt-n')) ? ok('somma manubri: nessuna scritta sotto') : ko('scritta con somma');
-    await p.click('[data-lt="arm"]'); await p.waitForTimeout(150);
+    // calcolatrice: apre la sezione che corrisponde alla scelta
+    const kindIn = async (lt) => { await p.click(`[data-lt="${lt}"]`); await p.waitForTimeout(150); await p.click('#calcBtn'); await p.waitForTimeout(150); await p.click('[data-ct="dischi"]'); await p.waitForTimeout(80);
+      const k = await p.$eval('[data-kind][aria-pressed="true"]', (x) => x.dataset.kind); await p.keyboard.press('Escape'); await p.evaluate(() => { document.getElementById('calcOv')?.remove(); document.body.classList.remove('calc-open'); }); await p.waitForTimeout(80); return k; };
+    const kb = await kindIn('barbell'), km = await kindIn('sum'), ka = await kindIn('arm');
+    kb === 'bil' && km === 'man' && ka === 'man' ? ok('calcolatrice: bilanciere → Bilanciere, manubri → Manubri') : ko('calcolatrice ' + [kb, km, ka]);
     // riepilogo: tonnellaggio raddoppiato (solo questa serie fatta)
     await p.click('#end').catch(() => {}); await p.goto(U + '#/riepilogo'); await p.waitForTimeout(250);
     const t = await p.evaluate(() => [...document.querySelectorAll('.stat3 > div')].find((d) => /tonnellaggio/.test(d.textContent))?.querySelector('b').textContent);

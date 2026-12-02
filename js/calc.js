@@ -106,7 +106,9 @@ export function openCalc(ctx) {
   const isBarbell = tc === 'barbell';
   const nMan = tc === 'single' || tc === 'arm' ? 1 : 2; // «un manubrio»: il carico è già quello del manubrio
   if (st.base === 'max' && ctx.massimale == null) st.base = 'oggi';
-  if (st.tot == null || st.forEx !== ctx.e.id) { st.tot = ctx.oggi ?? 60; st.forEx = ctx.e.id; st.kind = tc === 'sum' || tc === 'single' || tc === 'arm' ? 'man' : 'bil'; }
+  if (st.tot == null || st.forEx !== ctx.e.id) { st.tot = ctx.oggi ?? 60; st.forEx = ctx.e.id; }
+  // la scelta «Carico:» della seduta decide la sezione: manubri o bilanciere
+  if (['sum', 'single', 'arm'].includes(tc)) st.kind = 'man'; else if (tc === 'barbell' || !st.kind) st.kind = 'bil';
   document.getElementById('calcOv')?.remove();
   const ov = document.createElement('div');
   ov.id = 'calcOv'; ov.className = 'calc-ov';
