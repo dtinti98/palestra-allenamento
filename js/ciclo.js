@@ -188,11 +188,10 @@ export function domandaHTML(S, sess) {
   const si = sessInCiclo(c, sess);
   const gn = si ? giornoCiclo(c, sess.data) || 1 : giornoCiclo(c, sess.data);
   const come = sess.ciclo && sess.ciclo.come;
-  return `<div class="cy-ask"><h4>Oggi sei in ciclo?</h4><p class="fine">Serve a spiegare i carichi nei grafici</p>
+  return `<div class="cy-ask"><h4>Oggi sei in ciclo?</h4>
     <div class="cy-chips"><button data-cya="no" aria-pressed="${!si}">No</button><button data-cya="si" class="cy" aria-pressed="${si}">Sì${si && gn ? ` · giorno ${gn}` : ''}</button></div>
     <h4>Come ti sei sentita?</h4>
-    <div class="cy-chips">${COME.map(([k, l]) => `<button data-cyc="${k}" aria-pressed="${come === k}">${l}</button>`).join('')}</div>
-    <p class="fine">Se il ciclo era già segnato nel calendario, la risposta è già selezionata.</p></div>`;
+    <div class="cy-chips">${COME.map(([k, l]) => `<button data-cyc="${k}" aria-pressed="${come === k}">${l}</button>`).join('')}</div></div>`;
 }
 export function bindDomanda(S, sess, { save, route }) {
   document.querySelectorAll('[data-cya]').forEach((b) => { b.onclick = () => {

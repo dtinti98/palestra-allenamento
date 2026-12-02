@@ -685,3 +685,4 @@ body.calc-open { overflow: hidden; }
 .cy-stp button:disabled { opacity: .25; cursor: default; }
 .cy-edit .btn { margin-top: 14px; }
 .cy-edit .lk { display: block; margin: 12px auto 0; }
+.cy-ask h4 { margin-bottom: 8px; }
