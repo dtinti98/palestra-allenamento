@@ -192,7 +192,7 @@ const ok = (m) => console.log('  ✓', m);
       await p.click(`[data-per="${per}"]`); await p.waitForTimeout(120);
       const [dp] = await Promise.all([p.waitForEvent('download'), p.click('#expShare')]); const pp = require('os').tmpdir() + `/palestra-${per}.json`; await dp.saveAs(pp);
       const e2 = JSON.parse(require('fs').readFileSync(pp, 'utf8'));
-      (e2.periodo.tipo === per && e2.settimane.length >= 1 && e2.sessions.length === nSess) ? ok(`export ${per}: ${e2.periodo.etichetta}, ${e2.settimane.length} sett.`) : bad(`export ${per} malformato`);
+      (e2.periodo.tipo === per && e2.settimane.length >= 1 && (per === 'mese' ? e2.sessions.length >= 1 && e2.sessions.every((x) => x.data.slice(0, 7) === e2.periodo.chiave) : e2.sessions.length === nSess)) ? ok(`export ${per}: ${e2.periodo.etichetta}, ${e2.settimane.length} sett.`) : bad(`export ${per} malformato`);
     }
     await p.click('[data-per="settimana"]'); await p.waitForTimeout(120);
     await go('#/storico/allenamenti'); await p.click('[data-del]'); await p.waitForTimeout(150); await go('#/storico/impostazioni');
