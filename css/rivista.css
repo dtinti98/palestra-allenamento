@@ -158,9 +158,6 @@ body.in-session main { padding-bottom: calc(210px + env(safe-area-inset-bottom))
 .set.cur .stepper input { text-align: center; font-size: 30px; font-weight: 700; height: 52px; }
 .set.cur .stepper:focus-within { border-color: var(--accent); }
 .set.cur .tick { height: 54px; background: var(--accent); color: #fff; }
-.stepper input.long { font-size: 17px; }
-.set.cur .stepper input.long { font-size: 24px; }
-.set.cur .stepper input.xlong { font-size: 20px; }
 .stepper input::placeholder { color: var(--muted-3); font-weight: 500; }
 .set.cur .stepper input::placeholder { font-size: 18px; }
 .free-tools { gap: 8px; margin-top: 10px; }

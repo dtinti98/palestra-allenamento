@@ -559,7 +559,19 @@ function liberoExport(x) {
 
 // ---------------------------------------------------------------- SESSIONE GUIDATA
 // numeri lunghi (102,5) più piccoli, così restano leggibili nello stepper
-const fitNum = (el) => { const n = String(el.value).length; el.classList.toggle('long', n >= 5); el.classList.toggle('xlong', n >= 6); };
+// numeri nelle caselle: il carattere si rimpicciolisce quanto serve perché il numero stia tutto
+const fitCtx = document.createElement('canvas').getContext('2d');
+const fitNum = (el) => {
+  el.style.fontSize = '';
+  if (!el.value || !el.clientWidth) return;
+  const cs = getComputedStyle(el), fs = parseFloat(cs.fontSize);
+  const avail = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
+  fitCtx.font = `${cs.fontWeight} ${fs}px ${cs.fontFamily}`;
+  const w = fitCtx.measureText(el.value).width;
+  if (w > avail && avail > 0) el.style.fontSize = Math.max(12, Math.floor((fs * avail) / w)) + 'px';
+};
+if (document.fonts) document.fonts.ready.then(() => document.querySelectorAll('.stepper input').forEach(fitNum)).catch(() => {});
+addEventListener('resize', () => document.querySelectorAll('.stepper input').forEach(fitNum));
 function isExDone(sess, e) {
   const r = sess.esercizi[e.id];
   return !!r && (r.saltato || (r.serie.filter((x) => x.fatto).length >= e.serie));
