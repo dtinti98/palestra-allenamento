@@ -1482,8 +1482,10 @@ function settingsHTML() {
   h += secH('Impostazioni') + `<div class="settings set-rows">
     <label>Data di nascita<input type="date" id="nascita" value="${S.settings.nascita ?? ''}" max="${todayISO()}"></label>
     <label>Altezza (cm)<input type="number" step="1" inputmode="numeric" id="altezza" value="${S.settings.altezza ?? ''}" placeholder="es. 175"></label>
+    <label>Sesso<select id="sesso"><option value="" ${!S.settings.sesso ? 'selected' : ''}>Non indicato</option><option value="f" ${S.settings.sesso === 'f' ? 'selected' : ''}>Donna</option><option value="m" ${S.settings.sesso === 'm' ? 'selected' : ''}>Uomo</option></select></label>
     <label>Tema<select id="theme"><option value="auto" ${theme === 'auto' ? 'selected' : ''}>Automatico</option><option value="light" ${theme === 'light' ? 'selected' : ''}>Chiaro</option><option value="dark" ${theme === 'dark' ? 'selected' : ''}>Scuro</option></select></label></div>`;
-  h += secH('Ciclo mestruale') + CY.impostazioniHTML(S) + `<div class="muted small" id="appVer" style="margin-top:10px"></div>`;
+  const cyH = CY.impostazioniHTML(S);
+  h += (cyH ? secH('Ciclo mestruale') + cyH : '') + `<div class="muted small" id="appVer" style="margin-top:10px"></div>`;
   h += backupHTML();
   if (window.caches) caches.keys().then((ks) => { const v = ks.find((k) => k.startsWith('palestra-v')); const el = document.getElementById('appVer'); if (el && v) el.textContent = 'Versione app: ' + v.replace('palestra-', ''); }).catch(() => {});
   return h;
@@ -1505,6 +1507,11 @@ function bindSettings() {
   document.getElementById('nascita').onchange = (ev) => { const v = ev.target.value; S.settings.nascita = /^\d{4}-\d{2}-\d{2}$/.test(v) && v > '1920' ? v : null; save(); };
   document.getElementById('altezza').onchange = (ev) => { const v = parseNum(ev.target.value); S.settings.altezza = v && v > 100 && v < 230 ? v : null; if (v != null && !S.settings.altezza) { toast('Altezza non valida'); ev.target.value = ''; } save(); };
   document.getElementById('theme').onchange = (ev) => { S.settings.theme = ev.target.value; save(); applyTheme(); };
+  document.getElementById('sesso').onchange = (ev) => {
+    const v = ev.target.value; S.settings.sesso = v || null;
+    if (v === 'f') CY.setCiclo(S, { on: true }); // donna: il ciclo si accende da solo (si può spegnere)
+    save(); route(); if (v === 'f') toast('Ciclo attivato: trovi il calendario in Storico → Ciclo');
+  };
   CY.bindImpostazioni(S, { save, route });
   bindExport();
 }
@@ -1616,7 +1623,7 @@ function buildExport(per, key) {
   const etichetta = per === 'settimana' ? `settimana dal ${dShort(key)}` : per === 'mese' ? meseLabel(key) : per === 'scheda' ? `Scheda ${key} da inizio scheda` : 'tutti i dati dell\'app';
   return {
     tipo: 'palestra-export', versione: 2, creato: new Date().toISOString(),
-    profilo: { nascita: S.settings.nascita || null, eta: etaAl(S.settings.nascita), altezza: S.settings.altezza || null },
+    profilo: { sesso: S.settings.sesso || null, nascita: S.settings.nascita || null, eta: etaAl(S.settings.nascita), altezza: S.settings.altezza || null },
     periodo: { tipo: per, chiave: key, etichetta, dal, al, settimane: weeks.length },
     nota: 'Export dell\'app Palestra, diviso per settimane. Le celle si riferiscono al foglio «Allenamento» del Diario_palestra (carico in colonna E+settimana della scheda, ripetizioni medie in W+settimana). Pesate e misure vanno nel foglio «Peso e misure», sulla riga della data, nelle colonne indicate (grasso e viscerale in percentuale: nel foglio si scrivono come frazione, 13% = 0,13). Trazioni e dip: carico = peso corporeo + zavorra. Manubri: somma dei due, tranne gli esercizi per lato e quelli con «per_braccio» (carico di un manubrio, nel tonnellaggio conta doppio). «liberi»: allenamenti fuori scheda, senza celle del diario (foglio «Allenamenti liberi», tonnellaggio a parte).',
     settimane: weeks.map((w) => ({ settimana: w.settimana, riepilogo: w.riepilogo, diario: w.diario, liberi: w.liberi })),

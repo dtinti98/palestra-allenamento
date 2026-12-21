@@ -11,7 +11,7 @@ const diff = (a, b) => Math.round((t(a) - t(b)) / DAY);
 export function ciclo(S) {
   const c = S.ciclo && typeof S.ciclo === 'object' ? S.ciclo : {};
   return {
-    on: !!c.on, chiedi: c.chiedi !== false,
+    on: !!c.on && (S.settings || {}).sesso !== 'm', chiedi: c.chiedi !== false,
     durata: Number.isFinite(c.durata) ? c.durata : 28, giorni: Number.isFinite(c.giorni) ? c.giorni : 5,
     inizi: Array.isArray(c.inizi) ? c.inizi.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort() : [],
     lung: c.lung && typeof c.lung === 'object' ? c.lung : {},
@@ -152,6 +152,7 @@ export function bindCalendario(S, oggi, { save, route, toast }) {
 }
 
 export function impostazioniHTML(S) {
+  if ((S.settings || {}).sesso === 'm') return '';
   const c = ciclo(S);
   const sw = (id, on, lbl) => `<button class="tgl" id="${id}" role="switch" aria-checked="${on}" aria-label="${lbl}"><i></i></button>`;
   const stp = (k, v, lbl) => `<span class="cy-stp"><button data-cys="${k}" data-d="-1" aria-label="Meno ${lbl}">−</button><b class="num">${v}</b><button data-cys="${k}" data-d="1" aria-label="Più ${lbl}">+</button></span>`;

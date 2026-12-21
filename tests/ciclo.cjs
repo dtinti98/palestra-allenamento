@@ -96,6 +96,14 @@ const ok = (m) => console.log('  ✓ ' + m), ko = (m) => { bad++; console.log(' 
     const cb = await p.$('#expCy');
     cb && !(await cb.isChecked()) ? ok('export: «Includi i dati del ciclo» spento di base') : ko('casella export');
     for (const s of ['riepilogo', 'peso', 'volume', 'allenamenti']) await go('#/storico/' + s);
+    // sesso: uomo nasconde il ciclo, donna lo accende
+    await go('#/storico/impostazioni');
+    await p.selectOption('#sesso', 'm'); await p.waitForTimeout(150);
+    !(await p.$('#cyOn')) && !(await p.$('.stabs a[href="#/storico/ciclo"]')) ? ok('Sesso uomo: niente ciclo') : ko('uomo: ciclo ancora visibile');
+    (await st()).ciclo.inizi.length ? ok('i dati del ciclo restano salvati') : ko('dati del ciclo persi');
+    await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('palestra.v1')); s.ciclo.on = false; localStorage.setItem('palestra.v1', JSON.stringify(s)); }); await p.reload(); await p.waitForTimeout(250);
+    await p.selectOption('#sesso', 'f'); await p.waitForTimeout(150);
+    (await p.getAttribute('#cyOn', 'aria-checked')) === 'true' && (await p.$('.stabs a[href="#/storico/ciclo"]')) ? ok('Sesso donna: ciclo acceso') : ko('donna: ciclo non acceso');
     console.log('  errori JS: ' + (errs.length ? errs.join(' | ') : 'nessuno')); bad += errs.length;
     await p.close();
   }
