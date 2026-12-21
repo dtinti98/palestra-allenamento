@@ -4,9 +4,39 @@ import { C4, BODY, drawFront4 } from './figure4.js';
 
 const pose = (x) => ({ hip: [x, 95], torso: 180, ua: 15, fa: 9, th: 5, sh: -1 });
 
+// opts.sex   'f' = donna, altrimenti uomo
+// opts.vista 'fronte' o 'retro' = una figura sola, più grande; senza, le due affiancate
+// opts.zone  true = ogni muscolo porta data-mus con la sua chiave di MUSCLES (vedi muscoloAt)
 export function bodyMapSVG(primary = [], secondary = [], opts = {}) {
-  const B = BODY[opts.sex === 'f' ? 'f' : 'm'], ex = { primary, secondary, hand: 'open', exact: true };
-  const label = (x, txt) => `<text x="${x}" y="194" text-anchor="middle" font-size="10" font-weight="600" fill="${C4.ink}" font-family="'Public Sans',system-ui,sans-serif">${txt}</text>`;
-  return `<svg viewBox="0 0 240 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Muscoli coinvolti"><rect width="240" height="200" fill="${C4.bg}"/>` +
-    drawFront4(pose(66), ex, B, false).svg + drawFront4(pose(174), ex, B, true).svg + label(66, 'Fronte') + label(174, 'Retro') + '</svg>';
+  const B = BODY[opts.sex === 'f' ? 'f' : 'm'], ex = { primary, secondary, hand: 'open', exact: true, zone: opts.zone };
+  const figure = (x, retro) => drawFront4(pose(x), ex, B, retro).svg + (opts.vista ? '' : // con una figura sola l'etichetta la mette la pagina
+    `<text x="${x}" y="194" text-anchor="middle" font-size="10" font-weight="600" fill="${C4.ink}" font-family="'Public Sans',system-ui,sans-serif">${retro ? 'Retro' : 'Fronte'}</text>`);
+  const w = opts.vista ? 120 : 240, body = opts.vista ? figure(60, opts.vista === 'retro') : figure(66, false) + figure(174, true);
+  return `<svg viewBox="0 0 ${w} 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Muscoli coinvolti"><rect width="${w}" height="200" fill="${C4.bg}"/>${body}</svg>`;
+}
+
+// Muscolo toccato in una mappa con zone: quello sotto il dito o, se il dito cade poco fuori, il più vicino.
+// Restituisce la chiave di MUSCLES, o null se il tocco è lontano dal corpo.
+const PICCOLI = ['lombari', 'abduttori']; // stretti e circondati da muscoli grandi: hanno un margine in più
+const contorni = new WeakMap(); // punti lungo il bordo di ogni muscolo, calcolati al primo tocco
+export function muscoloAt(svg, clientX, clientY, raggio = 9) {
+  const m = svg.getScreenCTM();
+  if (!m) return null;
+  const p = new DOMPoint(clientX, clientY).matrixTransform(m.inverse());
+  // le zone disegnate dopo stanno sopra: si parte dall'ultima
+  const zone = [...svg.querySelectorAll('[data-mus]')].reverse();
+  const sotto = zone.find((g) => g.querySelector('path').isPointInFill(p));
+  if (!contorni.has(svg)) contorni.set(svg, zone.map((g) => {
+    const path = g.querySelector('path'), len = path.getTotalLength();
+    return Array.from({ length: 20 }, (_, i) => path.getPointAtLength((len * i) / 20));
+  }));
+  // dentro un muscolo, solo i piccoli accanto possono vincere, e di poco; fuori, vince il più vicino
+  let best = sotto ? sotto.dataset.mus : null, min = sotto ? 3 : raggio;
+  if (PICCOLI.includes(best)) return best;
+  contorni.get(svg).forEach((punti, i) => {
+    const m = zone[i].dataset.mus;
+    if (sotto && (!PICCOLI.includes(m) || (m === 'abduttori' && sotto.dataset.mus === 'glutei'))) return;
+    for (const q of punti) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < min) { min = d; best = m; } }
+  });
+  return best;
 }
