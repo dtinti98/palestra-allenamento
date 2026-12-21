@@ -1,6 +1,6 @@
 import { figureSVG4, pairSVG4 } from './figure4.js';
 import { LIB, MUSCLES } from './exercises.js';
-import { bodyMapSVG } from './bodymap.js';
+import { bodyMapSVG, muscoloAt } from './bodymap.js';
 import { makeStats } from './stats.js';
 import { renderSchedeList, renderSchedaEdit, catalog, guessLoad, ATTREZZI_LABEL } from './editor.js';
 import { lineChart, barChart, pairBars, initTips } from './charts.js';
@@ -949,6 +949,10 @@ function renderSummary() {
 
 // ---------------------------------------------------------------- LIBRERIA
 let libFilter = 'tutti', libQuery = '';
+// gruppi della libreria: le voci sotto il corpo e le zone da toccare sono le stesse (le tre parti della spalla stanno insieme)
+const LIB_GROUPS = ['petto', 'dorso', 'trapezi', 'lombari', 'deltoidi', 'bicipiti', 'tricipiti', 'avambracci', 'addome', 'glutei', 'abduttori', 'quadricipiti', 'femorali', 'polpacci'];
+const groupOf = (m) => (m.startsWith('deltoidi') ? 'deltoidi' : m);
+const groupLabel = (g) => (g === 'deltoidi' ? 'Spalle' : g === 'abduttori' ? 'Abduttori' : MUSCLES[g]);
 function usedKeys() {
   const m = new Map();
   for (const s of DATA.schede) for (const e of s.esercizi) if (e.illustrazione && (LIB[e.illustrazione] || (S.customEx || {})[e.illustrazione])) {
@@ -965,38 +969,51 @@ function renderLibrary() {
   const CUS = S.customEx || {};
   const T = (k) => (LIB[k] || CUS[k]).title;
   const keys = [...Object.keys(LIB), ...Object.keys(CUS)].sort((a, b) => lastSch(b) - lastSch(a) || T(a).localeCompare(T(b), 'it'));
-  const groups = ['tutti', 'petto', 'dorso', 'deltoidi', 'bicipiti', 'tricipiti', 'glutei', 'femorali', 'quadricipiti', 'polpacci', 'addome', 'trapezi'];
   document.body.classList.add('masthead');
   const curId = hasScheda() ? schedaFor(todayISO()).id : null;
   let h = `<header class="mast"><div class="kick">${keys.length} movimenti</div><h1>Esercizi</h1></header>`;
   h += `<input class="search" id="q" type="search" placeholder="Cerca un esercizio" value="${esc(libQuery)}">`;
-  h += `<div class="filters">${groups.map((g) => `<button data-g="${g}" aria-pressed="${g === libFilter}">${g === 'tutti' ? 'Tutti' : g === 'deltoidi' ? 'Spalle' : esc(MUSCLES[g])}</button>`).join('')}</div><div class="grid" id="grid"></div>`;
+  h += `<div class="lib-body" id="body"></div>`;
+  h += `<div class="filters">${['tutti', ...LIB_GROUPS].map((g) => `<button data-g="${g}">${g === 'tutti' ? 'Tutti' : esc(groupLabel(g))}</button>`).join('')}</div>`;
+  h += `<p class="lib-hint" id="hint" aria-live="polite"></p><div id="results"></div>`;
   $app.innerHTML = h;
-  const draw = () => {
-    const q = libQuery.trim().toLowerCase();
-    const list = keys.filter((k) => {
-      const L = LIB[k] || CUS[k];
-      const ms = [...L.primary, ...(L.secondary || [])];
-      const okG = libFilter === 'tutti' || ms.some((m) => m === libFilter || (libFilter === 'deltoidi' && m.startsWith('deltoidi')));
-      const okQ = !q || L.title.toLowerCase().includes(q) || (used.get(k) || []).some((x) => x.e.nome.toLowerCase().includes(q));
-      return okG && okQ;
-    });
-    document.getElementById('grid').innerHTML = list.map((k) => {
-      const L = LIB[k] || CUS[k];
-      const ids = [...new Set((used.get(k) || []).map((x) => x.s.id))];
-      const sch = ids.includes(curId) ? '<i>in scheda</i>' : ids.length ? esc(ids.map((i) => `scheda ${i}`).join(', ')) : '';
-      return `<a class="card tile" href="#/esercizio/${k}"><div class="paper">${LIB[k] ? figureSVG(L, 1, { lite: true, label: L.title }) : bodyMapSVG(L.primary, L.secondary || [], { sex: sexFig() })}</div><h3>${esc(L.title)}</h3><div class="sub">${esc(L.primary.map((m) => MUSCLES[m]).join(', '))}${sch ? ` · ${sch}` : ''}</div></a>`;
-    }).join('') || '<div class="empty">Nessun esercizio trovato</div>';
+  const $body = document.getElementById('body'), $filters = $app.querySelector('.filters');
+  const tile = (k) => {
+    const L = LIB[k] || CUS[k];
+    const ids = [...new Set((used.get(k) || []).map((x) => x.s.id))];
+    const sch = ids.includes(curId) ? '<i>in scheda</i>' : ids.length ? esc(ids.map((i) => `scheda ${i}`).join(', ')) : '';
+    return `<a class="card tile" href="#/esercizio/${k}"><div class="paper">${LIB[k] ? figureSVG(L, 1, { lite: true, label: L.title }) : bodyMapSVG(L.primary, L.secondary || [], { sex: sexFig() })}</div><h3>${esc(L.title)}</h3><div class="sub">${esc(L.primary.map((m) => MUSCLES[m]).join(', '))}${sch ? ` · ${sch}` : ''}</div></a>`;
   };
-  draw();
-  $app.querySelector('.filters').onclick = (ev) => {
-    const g = ev.target.dataset.g; if (!g) return;
-    libFilter = g; $app.querySelectorAll('.filters button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.g === g)); draw();
+  const grid = (ks) => `<div class="grid">${ks.map(tile).join('')}</div>`;
+  const drawList = () => {
+    const q = libQuery.trim().toLowerCase(), all = libFilter === 'tutti';
+    const found = keys.filter((k) => !q || T(k).toLowerCase().includes(q) || (used.get(k) || []).some((x) => x.e.nome.toLowerCase().includes(q)));
+    const trains = (k, tipo) => ((LIB[k] || CUS[k])[tipo] || []).some((m) => groupOf(m) === libFilter);
+    const main = all ? found : found.filter((k) => trains(k, 'primary'));
+    const also = all ? [] : found.filter((k) => !trains(k, 'primary') && trains(k, 'secondary'));
+    const n = main.length + also.length;
+    document.getElementById('hint').textContent = !all ? `${groupLabel(libFilter)}: ${n} ${n === 1 ? 'esercizio' : 'esercizi'}` : q ? '' : 'Tocca un muscolo per vedere i suoi esercizi.';
+    document.getElementById('results').innerHTML = !n ? '<div class="empty">Nessun esercizio trovato</div>'
+      : all ? grid(main) : (main.length ? `<div class="section-title">Muscolo principale</div>${grid(main)}` : '') + (also.length ? `<div class="section-title">Muscolo secondario</div>${grid(also)}` : '');
+  };
+  // il corpo lascia il posto ai risultati mentre si cerca per nome
+  const drawBody = () => { $body.hidden = !!libQuery.trim(); $body.innerHTML = bodyMapSVG(Object.keys(MUSCLES).filter((m) => groupOf(m) === libFilter), [], { sex: sexFig(), zone: true }); };
+  const pick = (g) => {
+    libFilter = g;
+    $filters.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.g === g));
+    const b = $filters.querySelector('[aria-pressed="true"]');
+    $filters.scrollLeft = b.offsetLeft - ($filters.clientWidth - b.offsetWidth) / 2;
+    drawBody(); drawList();
+  };
+  pick(libFilter);
+  $filters.onclick = (ev) => { const b = ev.target.closest('[data-g]'); if (b) pick(b.dataset.g); };
+  $body.onclick = (ev) => {
+    const m = muscoloAt($body.querySelector('svg'), ev.clientX, ev.clientY); if (!m) return;
+    const g = groupOf(m); pick(g === libFilter ? 'tutti' : g);
   };
   document.getElementById('q').oninput = (ev) => {
     libQuery = ev.target.value;
-    if (libQuery.trim() && libFilter !== 'tutti') { libFilter = 'tutti'; $app.querySelectorAll('.filters button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.g === 'tutti')); }
-    draw();
+    if (libQuery.trim() && libFilter !== 'tutti') pick('tutti'); else { $body.hidden = !!libQuery.trim(); drawList(); }
   };
 }
 

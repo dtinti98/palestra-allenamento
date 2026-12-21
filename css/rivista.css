@@ -245,7 +245,13 @@ body.day-page main { padding-bottom: calc(150px + env(safe-area-inset-bottom)); 
 .filters { gap: 18px; margin: 0 0 0; padding: 0; border-bottom: 1px solid var(--line); }
 .filters button, .filters button[aria-pressed="true"] { border: 0; border-radius: 0; background: none; color: var(--muted); padding: 8px 0; font-size: 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .filters button[aria-pressed="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
-.grid#grid { grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-top: 14px; }
+#results .grid { grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-top: 14px; }
+.lib-body { background: var(--paper); border: 1px solid var(--edge); border-radius: var(--radius); margin-bottom: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lib-body svg { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; }
+.lib-body > svg > rect[width="240"][height="200"]:first-of-type { fill: var(--paper); }
+.lib-hint { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+.lib-hint:empty { display: none; }
+#results .section-title { margin-top: 16px; }
 .tile { padding: 0; gap: 0; border: 0; background: none; box-shadow: none; }
 .tile .paper { height: 120px; background: var(--paper); border: 1px solid var(--edge); border-radius: var(--radius); display: grid; place-items: center; }
 .tile .paper svg { width: 100%; height: 100%; }
