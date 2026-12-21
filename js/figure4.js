@@ -81,7 +81,7 @@ const seg = (path, lines, color, far) => lines.map((l) => `<path d="${open(l)}" 
 
 // ---------------- corporature ----------------
 // Stesso scheletro per uomo e donna, così pose e attrezzi valgono per entrambi; cambiano i volumi.
-const BODY = {
+export const BODY = {
   m: {
     ua: 1, fa: 1, th: 1, sh: 1, glute: 12, head: 0.95, neck: 0, sw: 19, hw: 9.5, fArm: 1, fLeg: 1,
     front: [[-0.1, 6.5], [0.05, 8.6], [0.2, 8.9], [0.38, 8.8], [0.55, 10], [0.7, 12.4], [0.82, 12.6], [0.94, 10], [1.05, 6.2]],
@@ -435,6 +435,8 @@ export function drawFront4(P, ex, B, back) {
   const pel = closedPath([T(0.2, -w(0.16) - 0.2), T(0.19, 0), T(0.2, w(0.16) + 0.2), T(0.04, w(0.04)), T(-0.06, w(-0.06)), T(-0.17, 5), T(-0.2, 0), T(-0.17, -5), T(-0.06, -w(-0.06)), T(0.04, -w(0.04))]);
   const pelvis = fill(pel, C4.pelvis);
   let glu = '';
+  // mappa del corpo: il gluteo medio sta sopra il bacino, altrimenti resterebbe nascosto
+  if (ex.exact && mus('abduttori')) for (const [, g] of sides) glu += muscle(mus('abduttori'), [T(0.17, g * (w(0.14) - 1)), T(0.06, g * (w(0.06) - 0.6)), T(-0.06, g * (w(-0.06) + 0.4)), T(-0.17, g * (w(-0.06) + 1.6))], [T(0.18, g * (w(0.14) - 5)), T(0.06, g * (w(0.06) - 6.4)), T(-0.06, g * (w(-0.06) - 4)), T(-0.17, g * (w(-0.06) - 0.2))], { fibers: 3 });
   if (back) for (const [, g] of sides) glu += muscle(mus('glutei'), [T(0.17, g * 2.2), T(0.1, g * (w(0.1) - 2)), T(-0.06, g * (w(-0.06) - 1)), T(-0.2, g * 11)], [T(0.12, g * 0.8), T(0, g * 0.8), T(-0.12, g * 1), T(-0.22, g * 5)], { fibers: 5 });
   if (back) glu = line(open([T(0.1, 0), T(-0.18, 0)]), C4.def, 1, 1) + glu;
   // ---- testa
@@ -452,9 +454,10 @@ export function drawFront4(P, ex, B, back) {
     if (back) o += muscle(on('tricipiti'), u([[0.26, 4.4], [0.5, 4.4], [0.74, 3.6], [0.97, 1.4]]), u([[0.26, 0.4], [0.5, 0], [0.74, 0], [0.97, 0.4]]), { fibers: 2 }) + muscle(on('tricipiti'), u([[0.22, -4], [0.5, -4.6], [0.74, -3.8], [0.97, -1.4]]), u([[0.22, -0.4], [0.5, -0.2], [0.74, -0.2], [0.97, 0.2]]), { fibers: 2 });
     else o += muscle(on('bicipiti'), u([[0.26, 3], [0.48, 3.8], [0.7, 3.4], [0.96, 1]]), u([[0.26, -2.6], [0.48, -3.4], [0.7, -3], [0.96, -0.6]]), { fibers: 3, split: [0.5] }) + muscle(on('tricipiti'), u([[0.3, -4.6], [0.52, -4.8], [0.74, -4], [0.96, -3]]), u([[0.3, -3.6], [0.52, -2.8], [0.74, -2.4], [0.96, -2.4]]), { fibers: 1 }) + muscle(on('tricipiti'), u([[0.36, 4.9], [0.54, 4.8], [0.74, 4], [0.94, 3.2]]), u([[0.36, 3.6], [0.54, 3], [0.74, 2.8], [0.94, 2.4]]), { fibers: 1 });
     const d = on('deltoidi'), da = on('deltoidi-ant'), dp = on('deltoidi-post');
-    const inner = back ? dp || d : da || d;
+    // nei disegni la spalla si colora per intero; nella mappa del corpo (exact) ogni capo resta distinto
+    const inner = ex.exact ? (back ? dp : da) : back ? dp || d : da || d, outer = ex.exact ? d : d || (back ? dp : da);
     o += muscle(inner, u([[-0.16, -1.2], [-0.02, -4.2], [0.16, -4.2], [0.34, -2.4], [0.52, 1.2]]), u([[-0.17, 0], [-0.04, 0.2], [0.16, 0.6], [0.34, 1], [0.52, 1.4]]), { fibers: 3 });
-    o += muscle(d || (back ? dp : da), u([[-0.17, 0], [-0.04, 0.2], [0.16, 0.6], [0.34, 1], [0.52, 1.4]]), u([[-0.16, 1], [-0.05, 4.4], [0.14, 5.9], [0.34, 4.9], [0.52, 1.8]]), { fibers: 3 });
+    o += muscle(outer, u([[-0.17, 0], [-0.04, 0.2], [0.16, 0.6], [0.34, 1], [0.52, 1.4]]), u([[-0.16, 1], [-0.05, 4.4], [0.14, 5.9], [0.34, 4.9], [0.52, 1.8]]), { fibers: 3 });
     const q = (x, y) => mv(mv(ha, F.d, x), F.n, y * a);
     const short = (P['faScale' + s] ?? P.faScale ?? 1) < 0.35;
     const kind = ex.handKind && ex.handKind[s] ? ex.handKind[s] : ex.hand;
@@ -482,7 +485,7 @@ function headFront(J, B, back) {
   const ear = (g) => `<path d="${closedPath([H(g * 7.8, 1.6), H(g * 9.6, 2.2), H(g * 9.5, -0.8), H(g * 8, -3)])}" fill="${C4.skin}" stroke="${C4.line}" stroke-width="1"/>`;
   let o = ear(-1) + ear(1) + merged([[skull, C4.skin]]);
   if (back) {
-    o += fill(closedPath(sym(fem ? [[0, 11.8], [6, 10.2], [9, 4.6], [8.4, -2], [5, -6.6], [0, -8]] : [[0, 11.6], [6, 10.1], [8.9, 4.6], [8.4, -2.4], [5.6, -7], [0, -7.8]])), C4.hair);
+    o += fill(closedPath(sym(fem ? [[0, 11.8], [6, 10.2], [9, 4.6], [8.4, -2], [5, -6.6], [0, -8]] : [[0, 11.6], [6, 10.1], [8.9, 4.6], [8.4, -2.4], [5.6, -7], [0, -7.8]])), C4.hair, ` stroke="${C4.line}" stroke-width="1.1" stroke-linejoin="round"`);
     if (fem) o += `<path d="${closedPath([H(-2.4, 5), H(2.4, 5), H(3.6, -3), H(2.6, -12), H(0, -17), H(-2.6, -12), H(-3.6, -3)])}" fill="${C4.hair}" stroke="${C4.hairL}" stroke-width=".9"/>` + line(open([H(0, 3), H(0.4, -6), H(0, -14)]), C4.hairL, 0.7, 0.9) + line(`M${S(H(-2.2, 4))} L${S(H(2.2, 4))}`, C4.hairL, 1.4, 1);
     return o;
   }

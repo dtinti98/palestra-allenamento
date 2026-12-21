@@ -3,7 +3,7 @@
 const path = require('path');
 const js = (f) => import('file://' + path.join(__dirname, '../js', f));
 (async () => {
-  const { LIB } = await js('exercises.js'), { figureSVG4, pairSVG4, joints4, lerp4 } = await js('figure4.js');
+  const { LIB, MUSCLES } = await js('exercises.js'), { bodyMapSVG } = await js('bodymap.js'), { figureSVG4, pairSVG4, joints4, lerp4 } = await js('figure4.js');
   const issues = [], bad = (m) => { issues.push(m); console.log('  ✗', m); };
   for (const [k, L] of Object.entries(LIB)) {
     if (!L.d4) { bad(`${k}: manca il disegno in exercises4.js`); continue; }
@@ -17,6 +17,8 @@ const js = (f) => import('file://' + path.join(__dirname, '../js', f));
       prev = J;
     }
   }
+  // mappa del corpo: ogni gruppo muscolare si accende, uomo e donna
+  for (const sex of ['m', 'f']) for (const m of Object.keys(MUSCLES)) { const s = bodyMapSVG([m], [], { sex }); if (!s.includes('#d9432a') || /NaN|undefined/.test(s)) bad(`mappa (${sex}): ${m} non si vede`); }
   if (issues.length) { console.log(`${issues.length} problemi`); process.exit(1); }
   console.log(`  ✓ ${Object.keys(LIB).length} disegni, uomo e donna`);
 })();
