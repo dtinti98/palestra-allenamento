@@ -5,7 +5,7 @@ Web app (statica, funziona anche offline) per allenarsi seguendo la scheda del d
 - **Home**: scegli la giornata (A, B, C, D) della scheda in corso; propone quella che manca questa settimana.
 - **Allenamento guidato**: un esercizio alla volta, con disegno animato e muscoli coinvolti, carichi e ripetizioni delle settimane scorse, serie da registrare (carico e ripetizioni) e timer di recupero.
 - **Riepilogo**: testo pronto da incollare in chat per aggiornare il diario («Curl bilanciere EZ: 28 × 10/10/9»).
-- **Esercizi**: tutti gli esercizi del diario con illustrazione, mappa dei muscoli, consigli e andamento dei carichi.
+- **Esercizi**: tutti gli esercizi del diario con illustrazione, mappa dei muscoli, consigli e andamento dei carichi. Toccando un muscolo sul corpo si vedono gli esercizi che lo allenano.
 - **Storico**: allenamenti registrati con l'app, impostazioni (peso corporeo per trazioni/dip, tema) e backup JSON.
 
 Gli allenamenti registrati restano nel browser del telefono (localStorage). Usa «Esporta» nello Storico per un backup.
@@ -58,5 +58,6 @@ con lo script (`PALESTRA_BACKUP=/percorso/palestra_backup.json`):
 node tests/e2e.cjs            # tutte le sezioni, a 390 px (scuro) e 320 px (chiaro)
 node tests/calcoli-offline.cjs # calcoli dopo una settimana registrata nell'app e uso offline
 node tests/scheda-import.cjs # formato delle schede da importare (non serve il server)
+node tests/corpo.cjs           # corpo da toccare in Esercizi
 node tests/casi-limite.cjs     # export con sole misure, import, promemoria, 320 px scuro
 ```
