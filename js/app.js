@@ -1,4 +1,4 @@
-import { figureSVG3 as figureSVG, pairSVG3 } from './figure3.js';
+import { figureSVG4, pairSVG4 } from './figure4.js';
 import { LIB, MUSCLES } from './exercises.js';
 import { bodyMapSVG } from './bodymap.js';
 import { makeStats } from './stats.js';
@@ -98,9 +98,12 @@ const exById = (id) => { for (const s of DATA.schede) for (const e of s.esercizi
 const libFor = (ex) => LIB[ex.illustrazione] || null;
 const customFor = (ex) => (S.customEx || {})[ex.illustrazione] || null;
 const musclesFor = (ex) => libFor(ex) || customFor(ex) || { primary: [], secondary: [] };
+// disegni in versione uomo o donna secondo il sesso nelle impostazioni (uomo se non indicato)
+const sexFig = () => (S.settings.sesso === 'f' ? 'f' : 'm');
+const figureSVG = (lib, t, o = {}) => figureSVG4(lib, t, { ...o, sex: sexFig() });
 // miniatura: disegno del movimento, o mappa dei muscoli per gli esercizi creati sul telefono
 function thumbHTML(ex, label) {
-  const lib = libFor(ex); if (lib) return figureSVG(lib, 1, { ghost: true, label: label || lib.title });
+  const lib = libFor(ex); if (lib) return figureSVG(lib, 1, { lite: true, label: label || lib.title });
   const c = customFor(ex); return c ? bodyMapSVG(c.primary, c.secondary || []) : '';
 }
 
@@ -231,7 +234,7 @@ function animate(el, lib, label) {
     playing = !playing;
     if (playing) t0 = performance.now();
     btn.textContent = playing ? '❚❚ Pausa' : '▶ Movimento';
-    if (!playing) el.innerHTML = figureSVG(lib, 1, { ghost: true, label });
+    if (!playing) el.innerHTML = figureSVG(lib, 1, { label });
   };
 }
 function stopAnim() { if (view.anim) cancelAnimationFrame(view.anim); view.anim = null; }
@@ -631,7 +634,7 @@ function renderSession() {
   } else if (exs[sess.idx + 1]) {
     h += `<div class="ss-banner off"><button id="ssOn">+ Fai in superserie con ${esc(exs[sess.idx + 1].nome)}</button></div>`;
   }
-  h += `<div class="split"><div class="figure-wrap session-fig"><div class="paper figbox" id="fig">${lib ? figureSVG(lib, 1, { ghost: true, label: lib.title }) : customFor(e) ? bodyMapSVG(prim, sec) : ''}</div>${lib ? '<button class="play">▶ Movimento</button>' : ''}</div><div class="side">`;
+  h += `<div class="split"><div class="figure-wrap session-fig"><div class="paper figbox" id="fig">${lib ? figureSVG(lib, 1, { label: lib.title }) : customFor(e) ? bodyMapSVG(prim, sec) : ''}</div>${lib ? '<button class="play">▶ Movimento</button>' : ''}</div><div class="side">`;
   h += `<div class="mus">${prim.map((m) => `<span class="p">${esc(MUSCLES[m])}</span>`).join('')}${sec.map((m) => `<span>${esc(MUSCLES[m])}</span>`).join('')}</div>`;
   if (lastH) {
     h += `<div class="prev last-box"><span>Volta scorsa · ${dShort(lastH.data)}${e.libero && lastH.dove ? ` · ${esc(lastH.dove)}` : ''}</span><b class="num">${esc(loadText(e, lastH))} · ${esc(repsText(lastH, e.serie))}</b></div>`;
@@ -982,7 +985,7 @@ function renderLibrary() {
       const L = LIB[k] || CUS[k];
       const ids = [...new Set((used.get(k) || []).map((x) => x.s.id))];
       const sch = ids.includes(curId) ? '<i>in scheda</i>' : ids.length ? esc(ids.map((i) => `scheda ${i}`).join(', ')) : '';
-      return `<a class="card tile" href="#/esercizio/${k}"><div class="paper">${LIB[k] ? figureSVG(L, 1, { ghost: true, label: L.title }) : bodyMapSVG(L.primary, L.secondary || [])}</div><h3>${esc(L.title)}</h3><div class="sub">${esc(L.primary.map((m) => MUSCLES[m]).join(', '))}${sch ? ` · ${sch}` : ''}</div></a>`;
+      return `<a class="card tile" href="#/esercizio/${k}"><div class="paper">${LIB[k] ? figureSVG(L, 1, { lite: true, label: L.title }) : bodyMapSVG(L.primary, L.secondary || [])}</div><h3>${esc(L.title)}</h3><div class="sub">${esc(L.primary.map((m) => MUSCLES[m]).join(', '))}${sch ? ` · ${sch}` : ''}</div></a>`;
     }).join('') || '<div class="empty">Nessun esercizio trovato</div>';
   };
   draw();
@@ -1036,7 +1039,7 @@ function renderExercise(key, from) {
   const back = fromEx ? `#/giorno/${fromEx.ex.giorno}` : '#/esercizi';
   setTop(L.title, used.map((x) => x.e.nome).filter((v, i, a) => a.indexOf(v) === i).join(' · '), back);
   setTab(fromEx ? 'home' : 'esercizi');
-  let h = `<div class="paper pair" style="margin-bottom:12px">${pairSVG3(L)}</div>` + `<div class="split"><div class="figure-wrap"><div class="paper" id="fig">${figureSVG(L, 1, { ghost: true, label: L.title })}</div><button class="play">▶ Movimento</button></div>`;
+  let h = `<div class="paper pair" style="margin-bottom:12px">${pairSVG4(L, { sex: sexFig() })}</div>` + `<div class="split"><div class="figure-wrap"><div class="paper" id="fig">${figureSVG(L, 1, { label: L.title })}</div><button class="play">▶ Movimento</button></div>`;
   h += `<div class="bodymap"><div class="paper">${bodyMapSVG(L.primary, L.secondary)}</div><div class="legend"><span><i style="background:var(--accent)"></i>principale</span><span><i style="background:var(--accent-2)"></i>secondario</span></div></div></div>`;
   h += `<div class="chips" style="margin-top:12px">${L.primary.map((m) => `<span class="chip"><span class="dot"></span>${esc(MUSCLES[m])}</span>`).join('')}${L.secondary.map((m) => `<span class="chip sec"><span class="dot"></span>${esc(MUSCLES[m])}</span>`).join('')}</div>`;
   h += `<div class="section-title">Esecuzione</div><div class="card" style="padding:12px 14px"><ul class="tips">${L.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`;

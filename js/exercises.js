@@ -2,6 +2,7 @@
 // muscoli principali e secondari, consigli di esecuzione.
 import { prop, COL } from './figure.js';
 import { LIB_EXTRA } from './exercises_extra.js';
+import { D4 } from './exercises4.js';
 
 export const MUSCLES = {
   petto: 'Petto', dorso: 'Dorsali', trapezi: 'Trapezi', lombari: 'Lombari',
@@ -317,3 +318,5 @@ export const LIB = {
 
 // esercizi aggiunti dal catalogo (js/exercises_extra.js)
 Object.assign(LIB, LIB_EXTRA);
+// disegni stile 4 (manichino anatomico, uomo e donna)
+for (const k in D4) if (LIB[k]) LIB[k].d4 = D4[k];
