@@ -384,7 +384,7 @@ export function drawFront4(P, ex, B, back) {
       legs += line(open(sh([[0.1, 1.6], [0.4, 0.8], [0.8, -0.6]])));
       legs += muscle(mus('polpacci'), sh([[0.06, 4.8], [0.3, 5.7], [0.5, 4.8], [0.66, 3.4]]), sh([[0.06, 3.4], [0.3, 2.4], [0.5, 2.2], [0.66, 2.8]]), { fibers: 2 }) + muscle(mus('polpacci'), sh([[0.08, -4.4], [0.28, -5.5], [0.45, -4.7], [0.62, -3.2]]), sh([[0.08, -3], [0.28, -2.2], [0.45, -2], [0.62, -2.6]]), { fibers: 2 });
     }
-    const to = th(short ? [[-0.1, 5.4], [0.2, 7.6], [0.7, 7.4], [1, 6]] : [[-0.02, 4.6], [0.16, 7.2], [0.4, 7.4], [0.7, 6], [0.88, 5.6], [1, 5.2]]);
+    const to = th(short ? [[-0.1, 5.4], [0.2, 7.6], [0.7, 7.4], [1, 6]] : [[-0.13, 2.4], [-0.02, 4.9], [0.16, 7.2], [0.4, 7.4], [0.7, 6], [0.88, 5.6], [1, 5.2]]);
     const ti = th(short ? [[0, -7.4], [0.3, -7.2], [0.7, -6.6], [1, -5.6]] : [[0.02, -8.4], [0.16, -8.2], [0.36, -7.3], [0.62, -5.9], [0.86, -5.6], [1, -5]]);
     const capK = Th.at(1 + (short ? 0.18 : 0.12), 0);
     legs += (short ? circ(kn, 6.4 * a + 1.1, C4.line) : '') + seg(closedPath([...to, capK, ...[...ti].reverse()]), [to, ti], C4.skin) + (short ? circ(kn, 6.4 * a, C4.skin) : '');
@@ -406,7 +406,8 @@ export function drawFront4(P, ex, B, back) {
   }
   // ---- busto
   const pt = (t, o) => T(t + (t > 0.85 ? lift * Math.min(1, (t - 0.85) / 0.1) * (t < 1.1 ? 1 : 0.15) : 0), o);
-  const right = B.half.map(([t, o]) => pt(t, o)), left = B.half.map(([t, o]) => pt(t, -o));
+  // in basso il busto rientra: il contorno del fianco lo fa la coscia, senza gradino
+  const hf = B.half.map(([t, o], i) => [t, i ? o : o * 0.72]), right = hf.map(([t, o]) => pt(t, o)), left = hf.map(([t, o]) => pt(t, -o));
   const path = closedPath([...right, ...[...left].reverse()]);
   let body = merged([[path, C4.skin]]);
   body += fill(between(left.slice(1, 7), B.half.slice(1, 7).map(([t, o], i) => T(t, -o * (i && i < 5 ? 0.62 : 1)))), C4.skinD, ' fill-opacity=".55"');
