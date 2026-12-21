@@ -99,7 +99,15 @@ export const BODY = {
 // ---------------- muscoli ----------------
 // Un muscolo è definito dai suoi due bordi, da origine a inserzione: le fibre sono le curve intermedie.
 let LITE = false; // miniature della libreria: muscoli senza fibre, disegno molto più leggero
-function muscle(state, e1, e2, { split = [], fibers = 4 } = {}) {
+// mappa toccabile: con ZONE attivo ogni muscolo è un gruppo con data-mus = chiave di MUSCLES.
+// Di fronte tricipiti e dorsali sono strisce sottili: si colorano ma si toccano solo da dietro.
+const SOLO_RETRO = ['tricipiti', 'dorso'];
+let ZONE = false, chiave = '';
+function muscle(state, e1, e2, opts) {
+  const s = muscleSVG(state, e1, e2, opts);
+  return ZONE === 'retro' || (ZONE && !SOLO_RETRO.includes(chiave)) ? `<g data-mus="${chiave}">${s}</g>` : s;
+}
+function muscleSVG(state, e1, e2, { split = [], fibers = 4 } = {}) {
   if (state < 0) return fill(between(e1, e2), C4.restFar, ` stroke="${C4.restFarD}" stroke-width=".6" stroke-linejoin="round"`);
   const [c, l, k] = state === 1 ? [C4.red, C4.redL, C4.redD] : state === 2 ? [C4.ora, C4.oraL, C4.oraD] : [C4.rest, C4.restL, C4.restD];
   if (LITE) return fill(between(e1, e2), c, ` stroke="${k}" stroke-width="${state ? 0.9 : 0.65}" stroke-linejoin="round"`);
@@ -364,7 +372,8 @@ export function joints4F(P, B) {
 
 export function drawFront4(P, ex, B, back) {
   const J = joints4F(P, B), fem = B === BODY.f, prim = ex.primary || [], sec = ex.secondary || [];
-  const mus = (m) => (prim.includes(m) ? 1 : sec.includes(m) ? 2 : 0);
+  const mus = (m) => { chiave = m; return prim.includes(m) ? 1 : sec.includes(m) ? 2 : 0; };
+  ZONE = ex.zone ? (back ? 'retro' : 'fronte') : false;
   const { up, rt } = J, T = (t, o) => mv(mv(J.hip, up, t * L4.torso), rt, o);
   const nr = B.half.length, sides = [['R', -1], ['L', 1]];
   const w = (t) => { const h = B.half; for (let i = 1; i < nr; i++) if (t <= h[i][0]) return h[i - 1][1] + ((h[i][1] - h[i - 1][1]) * (t - h[i - 1][0])) / (h[i][0] - h[i - 1][0]); return h[nr - 1][1]; };
@@ -457,7 +466,9 @@ export function drawFront4(P, ex, B, back) {
     const d = on('deltoidi'), da = on('deltoidi-ant'), dp = on('deltoidi-post');
     // nei disegni la spalla si colora per intero; nella mappa del corpo (exact) ogni capo resta distinto
     const inner = ex.exact ? (back ? dp : da) : back ? dp || d : da || d, outer = ex.exact ? d : d || (back ? dp : da);
+    chiave = back ? 'deltoidi-post' : 'deltoidi-ant';
     o += muscle(inner, u([[-0.16, -1.2], [-0.02, -4.2], [0.16, -4.2], [0.34, -2.4], [0.52, 1.2]]), u([[-0.17, 0], [-0.04, 0.2], [0.16, 0.6], [0.34, 1], [0.52, 1.4]]), { fibers: 3 });
+    chiave = 'deltoidi';
     o += muscle(outer, u([[-0.17, 0], [-0.04, 0.2], [0.16, 0.6], [0.34, 1], [0.52, 1.4]]), u([[-0.16, 1], [-0.05, 4.4], [0.14, 5.9], [0.34, 4.9], [0.52, 1.8]]), { fibers: 3 });
     const q = (x, y) => mv(mv(ha, F.d, x), F.n, y * a);
     const short = (P['faScale' + s] ?? P.faScale ?? 1) < 0.35;
@@ -469,6 +480,7 @@ export function drawFront4(P, ex, B, back) {
     if (kind !== 'open') o += line(`M${S(q(5.4, -3.2))} L${S(q(5.4, 3.2))} M${S(q(5.4, -1))} L${S(q(9, -1))} M${S(q(5.4, 1.2))} L${S(q(9, 1.2))}`, C4.line, 0.7, 0.55);
     arms += o;
   }
+  ZONE = false;
   const mid = ex.mid ? ex.mid(J) : '';
   const torsoAll = body + m;
   return { J, svg: back ? torsoAll + legs + pelvis + glu + hd + mid + arms : legs + torsoAll + pelvis + hd + mid + arms };
