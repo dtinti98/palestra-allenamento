@@ -2,6 +2,7 @@
 // Le schede vivono in S.diario.schede (come quelle importate dal backup del diario):
 // gli esercizi che restano conservano il loro storico dei carichi.
 import { LIB, MUSCLES } from './exercises.js';
+import { ICO_LINK } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LETTERS = 'ABCDEFGHIJ'.split('');
@@ -115,21 +116,45 @@ function fromDraft(d, old, S) {
 
 // ---------------------------------------------------------------- pagine
 let draft = null, draftOld = null, picker = null;
+let goTo = null; // dove riportare la pagina dopo il disegno: {gi, xi} esercizio, {gi, add: true} pulsante «Aggiungi», {gi} giornata
+let gearOpen = new WeakSet(); // giornate con l'elenco dell'attrezzatura aperto
+
+// riga di un esercizio da scegliere (scheda e allenamento libero)
+export const pickRow = (c, attr, thumb) => `<button class="pick-item" ${attr}><span class="thumb paper">${thumb}</span><span class="grow"><b>${esc(c.title)}</b><small>${esc(c.primary.map((m) => MUSCLES[m] || m).join(', '))}${c.custom ? ' · creato da te' : ''}</small></span></button>`;
+
+// modifiche non salvate: la bozza com'è ora contro com'era all'apertura
+const draftKey = (d) => JSON.stringify({ t: d.titolo, i: d.inizio, s: +d.settimane, g: d.giorni.map((x) => ({ ...x, attrezzatura: x.attrezzatura || [] })) });
+const isDirty = () => !!draft && !picker && draft._snap !== draftKey(draft);
+function askLeave({ onSave, onLeave }) {
+  document.getElementById('askOv')?.remove();
+  const ov = Object.assign(document.createElement('div'), { id: 'askOv', className: 'calc-ov' });
+  ov.innerHTML = `<div class="calc-sheet" role="dialog" aria-modal="true" aria-labelledby="askT"><h2 id="askT">Vuoi salvare le modifiche?</h2>
+    <button class="btn primary block" data-k="save">Salva la scheda</button><button class="btn ghost block" data-k="leave">Esci senza salvare</button><button class="lk" data-k="stay">Continua a modificare</button></div>`;
+  document.body.append(ov);
+  ov.onclick = (ev) => {
+    const k = ev.target.closest('[data-k]')?.dataset.k; if (!k && ev.target !== ov) return;
+    ov.remove(); if (k === 'save') onSave(); if (k === 'leave') onLeave();
+  };
+  ov.querySelector('[data-k="save"]').focus();
+}
 
 export function renderSchedeList(ctx) {
   const { DATA, S, $app, setTop, setTab, dShort, todayISO, schedaFor } = ctx;
   setTop('Le tue schede', 'Crea una scheda nuova o modifica quelle esistenti', '#/');
   setTab('home');
+  picker = null;
   const cur = DATA.schede.length ? schedaFor(todayISO()) : null;
   let h = `<div style="display:grid;gap:8px;margin-bottom:14px"><a class="btn primary block" href="#/scheda/nuova">+ Nuova scheda</a>
-    <label class="btn block" style="cursor:pointer;justify-content:center">Importa scheda (file JSON)<input type="file" id="schImp" accept="application/json,.json,text/plain" hidden></label></div>`;
+    <label class="btn ghost block" style="cursor:pointer;justify-content:center">Importa scheda (file JSON)<input type="file" id="schImp" accept="application/json,.json,text/plain" hidden></label></div>`;
   if (!DATA.schede.length) h += `<div class="card empty">Nessuna scheda ancora. Creane una: scegli le giornate, gli esercizi dalla lista, serie, ripetizioni e recupero.</div>`;
+  if (DATA.schede.length) h += `<div class="sch-list">`;
   for (const s of DATA.schede.slice().reverse()) {
     const n = s.esercizi.length;
     const stato = cur && s.id === cur.id ? 'In corso' : s.inizio > todayISO() ? 'Da iniziare' : 'Passata';
-    h += `<a class="card sch-item" href="#/scheda/${s.id}"><div class="grow"><b>${esc(s.nome.split(' - ')[0])}</b><div class="muted">${esc(s.nome.split(' - ')[1] || '')}</div>
-      <div class="muted small">Dal ${dShort(s.inizio)} al ${dShort(s.fine)} · ${s.giorni.length} giornate · ${n} esercizi</div></div><span class="badge ${stato === 'In corso' ? 'on' : ''}">${stato}</span></a>`;
+    h += `<a class="sch-item" href="#/scheda/${s.id}"><div class="grow"><b>${esc(s.nome.split(' - ')[0])}</b><div class="muted">${esc(s.nome.split(' - ')[1] || '')}</div>
+      <div class="muted small">Dal ${dShort(s.inizio)} al ${dShort(s.fine)} · ${s.giorni.length} ${s.giorni.length === 1 ? 'giornata' : 'giornate'} · ${n} ${n === 1 ? 'esercizio' : 'esercizi'}</div></div><span class="badge ${stato === 'In corso' ? 'on' : ''}">${stato}</span></a>`;
   }
+  if (DATA.schede.length) h += `</div>`;
   $app.innerHTML = h;
   bindSchedaImport(ctx);
 }
@@ -161,7 +186,8 @@ function bindSchedaImport(ctx) {
   };
 }
 
-export function renderSchedaEdit(id, ctx) {
+export function renderSchedaEdit(id, ctx0) {
+  const ctx = { ...ctx0, giorno: null }; // i ridisegni successivi non devono tornare alla giornata di partenza
   const { DATA, S, $app, setTop, setTab, todayISO, dayName, ssLinks, toast } = ctx;
   const key = id === 'nuova' ? 'nuova' : +id;
   if (!draft || draft._for !== key) {
@@ -173,11 +199,23 @@ export function renderSchedaEdit(id, ctx) {
       draft = toDraft(sch, S, dayName, ssLinks); draftOld = sch;
     }
     draft._for = key;
+    draft._snap = draftKey(draft);
+  }
+  // arrivo da «Modifica giornata»: si apre su quella giornata e all'uscita si torna lì
+  if (ctx0.giorno) {
+    const gi = draft.giorni.findIndex((x) => x.g === ctx0.giorno);
+    picker = null; draft._ret = `#/giorno/${encodeURIComponent(ctx0.giorno)}`; if (gi >= 0) goTo = { gi };
+    history.replaceState(null, '', `#/scheda/${id}`);
   }
   setTop(key === 'nuova' ? 'Nuova scheda' : `Modifica scheda ${key}`, 'Le modifiche valgono quando premi Salva', '#/schede');
   setTab('home');
-  if (picker) return renderPicker(ctx);
   document.body.classList.add('ed-page');
+  if (picker) return renderPicker(ctx);
+  const uscita = draft._ret || '#/schede';
+  document.getElementById('back').onclick = () => {
+    const via = () => { draft = null; location.hash = uscita; };
+    if (isDirty()) askLeave({ onSave: () => document.getElementById('sSave').click(), onLeave: via }); else via();
+  };
 
   const d = draft;
   let h = '';
@@ -190,10 +228,10 @@ export function renderSchedaEdit(id, ctx) {
     <label>Settimane<input type="number" id="sSet" min="1" max="26" inputmode="numeric" value="${d.settimane}"></label></div>`;
   const loadLbl = (v) => ((TIPI_CARICO.find(([k]) => k === v) || [])[1] || '').toLowerCase();
   d.giorni.forEach((day, gi) => {
-    h += `<div class="sec-h ed-sec"><h3>Giornata ${day.g}</h3>${d.giorni.length > 1 ? `<div class="r"><button class="lk" data-delday="${gi}">Elimina giornata</button></div>` : ''}</div>
+    h += `<div class="sec-h ed-sec" data-day="${gi}"><h3>Giornata ${day.g}</h3>${d.giorni.length > 1 ? `<div class="r"><button class="lk" data-delday="${gi}">Elimina giornata</button></div>` : ''}</div>
       <div class="ed-day"><label class="ed-name"><span class="cap">Nome</span><input data-dname="${gi}" value="${esc(day.nome)}" maxlength="40"></label>
-      <div class="ed-name"><span class="cap">Attrezzatura da portare</span><div class="chips pick gear-pick">${[...(day.attrezzatura || []), ...ATTREZZI.map(([k]) => k).filter((k) => !(day.attrezzatura || []).includes(k))].map((k) => `<button type="button" data-gear="${gi}:${esc(k)}" class="${(day.attrezzatura || []).includes(k) ? 'on' : ''}" aria-pressed="${(day.attrezzatura || []).includes(k)}">${esc(ATTREZZI_LABEL[k] || k)}</button>`).join('')}<button type="button" class="add" data-gearnew="${gi}">+ Altro</button></div>
-      <div class="hint-i">Comparirà in home come «Porta con te».</div></div>
+      <div class="ed-name"><span class="cap">Attrezzatura da portare</span><div class="chips pick gear-pick">${[...(day.attrezzatura || []), ...(gearOpen.has(day) ? ATTREZZI.map(([k]) => k).filter((k) => !(day.attrezzatura || []).includes(k)) : [])].map((k) => `<button type="button" data-gear="${gi}:${esc(k)}" class="${(day.attrezzatura || []).includes(k) ? 'on' : ''}" aria-pressed="${(day.attrezzatura || []).includes(k)}">${esc(ATTREZZI_LABEL[k] || k)}</button>`).join('')}${gearOpen.has(day) ? '' : `<button type="button" class="add" data-gearopen="${gi}">+ Aggiungi</button>`}${gearOpen.has(day) ? `<button type="button" class="add" data-gearnew="${gi}">+ Altro</button><button type="button" class="lk" data-gearopen="${gi}">Fatto</button>` : ''}</div>
+      ${gearOpen.has(day) || (day.attrezzatura || []).length ? '<div class="hint-i">Comparirà in home come «Porta con te».</div>' : ''}</div>
       <span class="cap">Esercizi</span>`;
     if (!day.esercizi.length) h += `<div class="muted small" style="padding:6px 0">Nessun esercizio: aggiungine uno dalla lista.</div>`;
     day.esercizi.forEach((x, xi) => {
@@ -212,7 +250,7 @@ export function renderSchedaEdit(id, ctx) {
           <label>Carico<select data-f="tipoCarico">${TIPI_CARICO.map(([v, l]) => `<option value="${v}" ${v === x.tipoCarico ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         </div></div></details>`;
       if (inPrev && !x.ss) h += `</div>`;
-      if (xi < day.esercizi.length - 1) h += `<button class="ss-link${x.ss ? ' on' : ''}" data-ss="${gi}:${xi}" aria-pressed="${x.ss}">${x.ss ? '⛓ In superserie · tocca per separare' : '+ Superserie con il successivo'}</button>`;
+      if (xi < day.esercizi.length - 1) h += `<button class="ss-link${x.ss ? ' on' : ''}" data-ss="${gi}:${xi}" aria-pressed="${x.ss}">${x.ss ? ICO_LINK + 'In superserie · tocca per separare' : '+ Superserie con il successivo'}</button>`;
     });
     h += `<button class="add-ex" data-add="${gi}">+ Aggiungi esercizio</button></div>`;
   });
@@ -235,6 +273,7 @@ export function renderSchedaEdit(id, ctx) {
       b.classList.toggle('on', l.includes(k)); b.setAttribute('aria-pressed', l.includes(k));
     };
   });
+  $app.querySelectorAll('[data-gearopen]').forEach((b) => { b.onclick = () => { const day = d.giorni[+b.dataset.gearopen]; if (gearOpen.has(day)) gearOpen.delete(day); else gearOpen.add(day); renderSchedaEdit(id, ctx); }; });
   $app.querySelectorAll('[data-gearnew]').forEach((b) => {
     b.onclick = () => {
       const t = clean(prompt('Attrezzatura da aggiungere (es. Cintura per dip)') || '').slice(0, 30); if (!t) return;
@@ -287,7 +326,7 @@ export function renderSchedaEdit(id, ctx) {
       ss[`${sch.id}-${day.g}`] = day.esercizi.map((x, i) => (x.ss && ids[i + 1] ? ids[i].id : null)).filter(Boolean);
     }
     S.settings.superserie = ss;
-    ctx.save(); draft = null; toast(`Scheda «${clean(d.titolo)}» salvata`); location.hash = '#/schede';
+    ctx.save(); draft = null; toast(`Scheda «${clean(d.titolo)}» salvata`); location.hash = uscita;
   };
   const del = document.getElementById('sDel');
   if (del) del.onclick = () => {
@@ -297,24 +336,32 @@ export function renderSchedaEdit(id, ctx) {
     if (cur && cur.scheda === draftOld.id) { cur.chiusa = true; S.current = null; }
     ctx.save(); draft = null; location.hash = '#/schede';
   };
+  if (goTo) {
+    const { gi, xi, add } = goTo; goTo = null;
+    const el = xi != null ? $app.querySelector(`.ed-ex[data-g="${gi}"][data-x="${xi}"]`) : $app.querySelector(add ? `[data-add="${gi}"]` : `[data-day="${gi}"]`);
+    // la pagina torna in cima al cambio di indirizzo, quindi si aspetta il disegno
+    if (el) requestAnimationFrame(() => { if (!el.isConnected) return; const top = el.getBoundingClientRect().top + window.scrollY; window.scrollTo(0, top - (xi != null || add ? window.innerHeight * 0.3 : 64)); });
+  }
 }
 
 function renderPicker(ctx) {
   const { S, $app, toast } = ctx;
-  const day = draft.giorni[picker.gi];
+  const day = draft.giorni[picker.gi], gi = picker.gi;
+  const chiudi = () => { picker = null; goTo = { gi, add: true }; ctx.rerender(); };
+  ctx.setTop(picker.create ? 'Nuovo esercizio' : 'Scegli un esercizio', `Giornata ${day.g} · ${day.nome}`, '#/schede');
+  document.body.classList.add('ed-page', 'pick-page');
+  document.getElementById('back').onclick = picker.create ? () => { picker.create = false; ctx.rerender(); } : chiudi;
   if (picker.create) {
     const opts = Object.entries(MUSCLES);
-    $app.innerHTML = `<div class="card settings"><div style="font-size:15px"><b>Nuovo esercizio</b> per la giornata ${day.g}</div>
-      <label>Nome<input id="cNome" value="${esc(picker.q)}" maxlength="50" placeholder="es. Pressa 45°"></label>
+    $app.innerHTML = `<div class="card settings"><label>Nome<input id="cNome" value="${esc(picker.q)}" maxlength="50" placeholder="es. Pressa 45°"></label>
       <div class="small muted">Muscoli principali</div><div class="chips pick" id="cPri">${opts.map(([k, l]) => `<button data-m="${k}">${esc(l)}</button>`).join('')}</div>
       <div class="small muted">Muscoli secondari (facoltativi)</div><div class="chips pick" id="cSec">${opts.map(([k, l]) => `<button data-m="${k}">${esc(l)}</button>`).join('')}</div>
       <label>Carico<select id="cLoad">${TIPI_CARICO.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
-      <button class="btn primary block" id="cSave">Crea e aggiungi</button><button class="btn ghost block" id="cBack">Indietro</button></div>`;
+      <button class="btn primary block" id="cSave">Crea e aggiungi</button></div>`;
     const toggle = (box) => box.addEventListener('click', (ev) => { const b = ev.target.closest('[data-m]'); if (b) b.classList.toggle('on'); });
     toggle(document.getElementById('cPri')); toggle(document.getElementById('cSec'));
     document.getElementById('cNome').oninput = (ev) => { document.getElementById('cLoad').value = guessLoad(ev.target.value); };
     document.getElementById('cLoad').value = guessLoad(picker.q);
-    document.getElementById('cBack').onclick = () => { picker.create = false; ctx.rerender(); };
     document.getElementById('cSave').onclick = () => {
       const nome = clean(document.getElementById('cNome').value);
       const pri = [...document.querySelectorAll('#cPri .on')].map((b) => b.dataset.m);
@@ -325,7 +372,7 @@ function renderPicker(ctx) {
       S.customEx = { ...(S.customEx || {}), [key]: { title: nome, primary: pri, secondary: sec } };
       ctx.save();
       day.esercizi.push({ id: null, nome, key, serie: 3, reps: '8-10', recupero: '90″', tipoCarico: document.getElementById('cLoad').value, ss: false }); openEx.add(day.esercizi[day.esercizi.length - 1]);
-      picker = null; toast(`«${nome}» creato e aggiunto`); ctx.rerender();
+      picker = null; goTo = { gi, xi: day.esercizi.length - 1 }; toast(`«${nome}» creato e aggiunto`); ctx.rerender();
     };
     return;
   }
@@ -333,21 +380,19 @@ function renderPicker(ctx) {
   const draw = () => {
     const q = picker.q.trim().toLowerCase();
     const f = list.filter((c) => !q || c.title.toLowerCase().includes(q) || c.primary.some((m) => MUSCLES[m].toLowerCase().includes(q)));
-    document.getElementById('pList').innerHTML = f.map((c) => `<button class="card pick-item" data-k="${c.key}"><b>${esc(c.title)}</b><span class="muted small">${esc(c.primary.map((m) => MUSCLES[m]).join(', '))}${c.custom ? ' · creato da te' : ''}</span></button>`).join('') ||
+    document.getElementById('pList').innerHTML = f.map((c) => pickRow(c, `data-k="${esc(c.key)}"`, ctx.thumb(c.key, c.title))).join('') ||
       `<div class="card empty">Nessun esercizio con «${esc(picker.q)}».</div>`;
   };
-  $app.innerHTML = `<div class="row" style="gap:8px;margin-bottom:10px"><button class="btn ghost" id="pBack">← Indietro</button><span class="muted grow">Giornata ${day.g}: scegli un esercizio</span></div>
-    <input class="search" id="pq" type="search" placeholder="Cerca per nome o muscolo" value="${esc(picker.q)}">
-    <button class="btn block" id="pNew" style="margin:10px 0">+ Non c'è? Crea un esercizio nuovo</button>
+  $app.innerHTML = `<input class="search" id="pq" type="search" placeholder="Cerca per nome o muscolo" value="${esc(picker.q)}">
+    <button class="add-ex" id="pNew">+ Crea un esercizio nuovo</button>
     <div id="pList" class="pick-list"></div>`;
   draw();
   document.getElementById('pq').oninput = (ev) => { picker.q = ev.target.value; draw(); };
-  document.getElementById('pBack').onclick = () => { picker = null; ctx.rerender(); };
   document.getElementById('pNew').onclick = () => { picker.create = true; ctx.rerender(); };
   document.getElementById('pList').onclick = (ev) => {
     const b = ev.target.closest('[data-k]'); if (!b) return;
     const c = list.find((x) => x.key === b.dataset.k);
     day.esercizi.push({ id: null, nome: c.title, key: c.key, serie: 3, reps: '8-10', recupero: '90″', tipoCarico: guessLoad(c.title), ss: false }); openEx.add(day.esercizi[day.esercizi.length - 1]);
-    picker = null; toast(`${c.title} aggiunto alla giornata ${day.g}`); ctx.rerender();
+    picker = null; goTo = { gi, xi: day.esercizi.length - 1 }; toast(`${c.title} aggiunto alla giornata ${day.g}`); ctx.rerender();
   };
 }

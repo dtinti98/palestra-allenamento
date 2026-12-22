@@ -19,6 +19,7 @@ const ok = (m) => console.log('  ✓ ' + m), ko = (m) => { bad++; console.log(' 
 
     // editor: scelgo l'attrezzatura per la giornata A (indice 0)
     await go('#/scheda/2'); await overflow('editor scheda');
+    await p.click('[data-gearopen="0"]'); await p.waitForTimeout(100);
     await p.click('[data-gear="0:cintura_zavorra"]'); await p.click('[data-gear="0:fasce"]'); await p.click('[data-gear="0:cintura"]');
     await p.click('[data-gear="0:fasce"]'); await p.click('[data-gear="0:fasce"]'); // spegni e riaccendi
     await p.click('[data-gearnew="0"]'); await p.waitForTimeout(150);

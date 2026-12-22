@@ -2,7 +2,7 @@
 // Ogni punto o barra ha data-tip: toccandolo compare il valore.
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export const nf = (n, d = 1) => (n == null || Number.isNaN(+n) ? '–' : (+n).toLocaleString('it-IT', { minimumFractionDigits: 0, maximumFractionDigits: d }));
+export const nf = (n, d = 1) => (n == null || Number.isNaN(+n) ? '–' : (+n).toLocaleString('it-IT', { minimumFractionDigits: 0, maximumFractionDigits: d, useGrouping: 'always' }));
 const niceStep = (span, n) => {
   const raw = span / n, p = 10 ** Math.floor(Math.log10(raw)), f = raw / p;
   return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
@@ -37,7 +37,11 @@ export function lineChart({ series, width = 340, height = 180, xLabels = [], yFm
   // linee verticali (es. cambio scheda) con etichette ai due lati
   for (const m of markers) { const x = X(m.x); g += `<line x1="${x}" x2="${x}" y1="${P.t - 14}" y2="${height - P.b}" class="mark"/>${m.left ? `<text x="${x - 4}" y="${P.t - 16}" text-anchor="end" class="ax mk">${esc(m.left)}</text>` : ''}${m.right ? `<text x="${x + 4}" y="${P.t - 16}" class="ax mk">${esc(m.right)}</text>` : ''}`; }
   if (labelRow) g += `<text x="4" y="${height - 24}" class="ax mk">${esc(labelRow)}</text>`;
-  for (const l of xLabels) g += `<text x="${X(l.x)}" y="${height - 6}" text-anchor="middle" class="ax">${esc(l.label)}</text>`;
+  // le date non si toccano: vince l'ultima, si toglie quella troppo vicina
+  const wLab = (l) => String(l.label).length * 6 + 6;
+  const lab = [];
+  for (const l of [...xLabels].sort((a, b) => b.x - a.x)) { const p = lab[lab.length - 1]; if (!p || X(p.x) - X(l.x) >= (wLab(p) + wLab(l)) / 2) lab.push(l); }
+  for (const l of lab) g += `<text x="${Math.min(X(l.x), width - wLab(l) / 2 + 2).toFixed(1)}" y="${height - 6}" text-anchor="middle" class="ax">${esc(l.label)}</text>`;
   for (const s of series) {
     const pts = s.points.slice().sort((a, b) => a.x - b.x);
     if (!pts.length) continue;
@@ -91,7 +95,7 @@ export function pairBars(rows, { fmt = (v) => nf(v, 0), a = 'prima', b = 'ultima
     <div class="pb-row"><div class="pb-name">${esc(r.nome)}</div><div class="pb-bars">
       <div class="pb pb-a" style="width:${((r[a] || 0) / max) * 100}%" data-tip="${esc(r.tipA || '')}"></div>
       <div class="pb pb-b" style="width:${((r[b] || 0) / max) * 100}%" data-tip="${esc(r.tipB || '')}"></div></div>
-      <div class="pb-val">${esc(fmt(r[b]))}${r.delta != null ? `<small class="${r.delta > 0 ? 'up' : r.delta < 0 ? 'down' : ''}">${r.delta > 0 ? '+' : ''}${nf(r.delta * 100, 0)}%</small>` : ''}</div></div>`).join('')}</div>`;
+      <div class="pb-val">${esc(fmt(r[b]))}${r.delta != null ? `<small class="${r.delta > 0 ? 'up' : r.delta < 0 ? 'down' : ''}">${r.delta > 0 ? '+' : ''}${nf(r.delta * 100, 0).replace('-', '−')}%</small>` : ''}</div></div>`).join('')}</div>`;
 }
 
 // tooltip condiviso

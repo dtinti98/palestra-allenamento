@@ -2,10 +2,11 @@ import { figureSVG4, pairSVG4 } from './figure4.js';
 import { LIB, MUSCLES } from './exercises.js';
 import { bodyMapSVG, muscoloAt } from './bodymap.js';
 import { makeStats } from './stats.js';
-import { renderSchedeList, renderSchedaEdit, catalog, guessLoad, ATTREZZI_LABEL } from './editor.js';
+import { renderSchedeList, renderSchedaEdit, pickRow, catalog, guessLoad, ATTREZZI_LABEL } from './editor.js';
 import { lineChart, barChart, pairBars, initTips } from './charts.js';
 import { openCalc, ICON_CALC } from './calc.js';
 import * as CY from './ciclo.js';
+import { ICO_PLAY, ICO_PAUSE, ICO_LINK, ICO_CHECK } from './icons.js';
 
 // ---------------------------------------------------------------- stato
 const KEY = 'palestra.v1';
@@ -32,13 +33,15 @@ function save() {
 // nei titoli in Fraunces il «+» è troppo piccolo: lo mostro in Public Sans
 const ttl = (t) => esc(t).replace(/\+/g, '<span class="pl">+</span>');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = (n, d = 2) => (n == null || n === '' || Number.isNaN(+n) ? '–' : (+n).toLocaleString('it-IT', { maximumFractionDigits: d }));
+const fmt = (n, d = 2) => (n == null || n === '' || Number.isNaN(+n) ? '–' : (+n).toLocaleString('it-IT', { maximumFractionDigits: d, useGrouping: 'always' }));
+// singolare o plurale
+const nEs = (n) => `${n} ${n === 1 ? 'esercizio' : 'esercizi'}`;
 const parseNum = (v) => { if (v == null || v === '') return null; const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const dShort = (iso) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }) : '');
 const dLong = (iso) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
 const STEP = { sum: 2, single: 1, barbell: 2.5, machine: 5, plate: 2.5, bw: 1.25, free: 1 };
-const LOAD_LABEL = { sum: 'kg (somma manubri)', single: 'kg (un manubrio)', arm: 'kg (per braccio)', barbell: 'kg', machine: 'kg', plate: 'kg (disco)', bw: 'zavorra kg', free: 'kg' };
+const LOAD_LABEL = { sum: 'kg totali', single: 'kg', arm: 'kg/braccio', barbell: 'kg', machine: 'kg', plate: 'kg', bw: 'zavorra kg', free: 'kg' };
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -201,6 +204,7 @@ const view = { anim: null };
 function setTop(title, subtitle = '', back = null) {
   document.body.classList.remove('masthead', 'day-page', 'ed-page', 'calc-open');
   document.getElementById('calcOv')?.remove();
+  document.getElementById('askOv')?.remove();
   document.getElementById('title').textContent = title;
   document.getElementById('subtitle').textContent = subtitle;
   const b = document.getElementById('back');
@@ -233,7 +237,7 @@ function animate(el, lib, label) {
   if (btn) btn.onclick = () => {
     playing = !playing;
     if (playing) t0 = performance.now();
-    btn.textContent = playing ? '❚❚ Pausa' : '▶ Movimento';
+    btn.innerHTML = playing ? `${ICO_PAUSE}Pausa` : `${ICO_PLAY}Movimento`;
     if (!playing) el.innerHTML = figureSVG(lib, 1, { label });
   };
 }
@@ -280,8 +284,10 @@ function renderHome() {
   const cur = S.current && S.sessions.find((s) => s.id === S.current);
   const nSett = sch.fine ? Math.max(1, Math.round((Date.parse(sch.fine) - Date.parse(sch.inizio)) / 6048e5)) : sch.settimane.length;
   const dLungo = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
+  const finita = !!sch.fine && today > sch.fine && S.settings.continuaScheda !== sch.id;
+  const openHere = cur && !cur.libero && cur.scheda === sch.id && cur.settimana === week ? cur.giorno : null; // giornata aperta in questa settimana
   // testata a rivista
-  let h = `<header class="mast"><div class="kick">Scheda ${sch.id} · settimana ${Math.min(week, nSett)} di ${nSett}</div>
+  let h = `<header class="mast"><div class="kick">Scheda ${sch.id} · ${week > nSett ? `${nSett} settimane, finita` : `settimana ${week} di ${nSett}`}</div>
     <h1>${esc(sch.nome.split(' - ')[0])}</h1><div class="sub">Dal ${dLungo(sch.inizio)} al ${dLungo(sch.fine || sch.settimane[sch.settimane.length - 1])}</div>
     <div class="wk" aria-hidden="true">${Array.from({ length: nSett }, (_, i) => `<i class="${i + 1 < week ? 'd' : i + 1 === week ? 'c' : ''}"></i>`).join('')}</div>
     <div class="wk-nav"><button id="wPrev" aria-label="Settimana precedente" ${week <= 1 ? 'disabled' : ''}>‹</button><div><b>Settimana ${week}</b><small>${weekRange(sch, week)} · ${done.size} di ${sch.giorni.length} sedute</small></div><button id="wNext" aria-label="Settimana successiva" ${week >= maxW ? 'disabled' : ''}>›</button></div></header>`;
@@ -291,7 +297,7 @@ function renderHome() {
     const curSch = sessSch(cur);
     const exs = curSch.esercizi.filter((e) => e.giorno === cur.giorno);
     const nDone = exs.filter((e) => isExDone(cur, e)).length;
-    h += `<a class="card resume" href="#/sessione"><div class="grow"><b>Allenamento in corso · ${esc(sessLabel(cur))}</b><div class="muted">${nDone} di ${exs.length} esercizi fatti${cur.libero ? '' : ` · ${esc(dayName(curSch, cur.giorno))}`}</div></div><span class="btn primary small">Riprendi</span></a>`;
+    h += `<a class="card resume" href="#/sessione"><div class="grow"><b>Allenamento in corso</b><div class="muted">${cur.libero ? 'Allenamento libero' : `Giornata ${esc(cur.giorno)}`} · ${nDone} di ${nEs(exs.length)}</div></div><span class="btn primary small">Riprendi</span></a>`;
   }
   {
     const dow = new Date(today + 'T12:00:00Z').getUTCDay();
@@ -305,15 +311,18 @@ function renderHome() {
   if (past) { /* settimana passata: solo l'elenco, con «Completa» sulle giornate mancanti */ } else if (future) {
     const quando = new Date(weekStart(sch, week) + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' });
     h += `<section class="wk-done"><div class="k">Settimana ${week} · inizierebbe ${quando}</div><h2>Non ancora iniziata</h2><p>Stai solo guardando: la settimana in corso resta la ${curW} finché non passi a questa.</p><button class="btn primary block" id="wAdv">Passa alla settimana ${week} →</button></section>`;
-  } else if (next) {
+  } else if (finita) {
+    h += `<section class="wk-done"><div class="k">${esc(sch.nome.split(' - ')[0])}</div><h2>Scheda finita</h2><p>Le ${nSett} settimane previste sono finite il ${dLungo(sch.fine)}. Puoi preparare la prossima scheda oppure andare avanti con questa.</p>
+      <a class="btn primary block" href="#/schede">Crea la prossima</a><button class="btn ghost block" id="keepSch">Continua con questa</button></section>`;
+  } else if (next && openHere === next) { /* la prossima seduta è già aperta: basta «Riprendi» qui sopra */ } else if (next) {
     const exs = sch.esercizi.filter((e) => e.giorno === next);
     const serie = exs.reduce((a, e) => a + e.serie, 0);
     const gear = gearFor(sch, next);
     h += `<section class="next-box"><div class="kick">Prossima seduta</div>
       <div class="lt"><span class="L">${next}</span><div class="grow">${gear.length ? `<div class="gearlbl">Porta con te</div><div class="gear">${gear.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
-      <h2>${ttl(dayName(sch, next))}</h2><div class="m">${exs.length} esercizi · ${serie} serie</div></div></div>
+      <h2>${ttl(dayName(sch, next))}</h2><div class="m">${nEs(exs.length)} · ${serie} serie</div></div></div>
       <ol>${exs.slice(0, 3).map((e) => `<li><span>${esc(e.nome)}</span><span>${e.serie} × ${esc(rangeTxt(e))}</span></li>`).join('')}${exs.length > 3 ? `<li class="more">e ${exs.length - 3 === 1 ? 'un altro esercizio' : `altri ${exs.length - 3} esercizi`}</li>` : ''}</ol>
-      <button class="btn primary block go" id="goNext">Inizia giornata ${next}</button></section>`;
+      <button class="btn ${cur ? 'ghost' : 'primary'} block go" id="goNext">Inizia giornata ${next}</button></section>`;
   } else {
     const nextMon = weekStart(sch, week + 1);
     const quando = new Date(nextMon + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' });
@@ -328,9 +337,9 @@ function renderHome() {
     const series = n.reduce((a, e) => a + e.serie, 0);
     const isDone = done.has(g);
     const when = isDone ? doneDate(sch, week, g) : null;
-    const st = isDone ? `✓ ${when ? dWeek(when) : 'fatta'}` : past ? '<span class="comp">Completa</span>' : g === next && !future ? 'Prossima' : '';
-    h += `<a class="day ${isDone ? 'done' : past ? 'miss' : g === next && !future ? 'next' : ''}" href="#/giorno/${g}${past ? `?w=${week}` : ''}"><span class="letter">${g}</span>
-      <span class="grow"><b class="name">${esc(dayName(sch, g))}</b><small class="meta">${past && !isDone ? `Non fatta · ${n.length} esercizi` : `${n.length} esercizi · ${series} serie`}</small></span>
+    const st = isDone ? `✓ ${when ? dWeek(when) : 'fatta'}` : g === openHere ? 'In corso' : past ? '<span class="comp">Completa</span>' : g === next && !future && !finita ? 'Prossima' : '';
+    h += `<a class="day ${isDone ? 'done' : g === openHere ? 'next' : past ? 'miss' : g === next && !future && !finita && !openHere ? 'next' : ''}" href="#/giorno/${g}${past ? `?w=${week}` : ''}"><span class="letter">${g}</span>
+      <span class="grow"><b class="name">${esc(dayName(sch, g))}</b><small class="meta">${past && !isDone ? `Non fatta · ${nEs(n.length)}` : `${nEs(n.length)} · ${series} serie`}</small></span>
       <span class="st">${st}</span></a>`;
   }
   h += `</div>`;
@@ -350,6 +359,7 @@ function renderHome() {
     setCur(to);
   };
   const wu = document.getElementById('wUndo'); if (wu) wu.onclick = () => setCur(week);
+  const ks = document.getElementById('keepSch'); if (ks) ks.onclick = () => { S.settings.continuaScheda = sch.id; save(); renderHome(); window.scrollTo(0, 0); };
   const gb = document.getElementById('goNext');
   if (gb) gb.onclick = () => {
     const c = S.current && S.sessions.find((s) => s.id === S.current);
@@ -383,21 +393,18 @@ function renderDay(g, wParam) {
   // la giornata già iniziata si riapre e basta
   if (cur && !cur.libero && cur.scheda === sch.id && cur.giorno === g) { location.hash = '#/sessione'; return; }
   const nSerie = exs.reduce((a, e) => a + e.serie, 0);
-  setTop(`Giornata ${g}`, `Settimana ${week} · ${exs.length} esercizi · ${nSerie} serie`, '#/');
-  if (week < curWeek(sch, today)) document.getElementById('subtitle').textContent = `Da completare nella settimana ${week} · ${exs.length} esercizi`;
+  setTop(`Giornata ${g}`, `Settimana ${week} · ${nEs(exs.length)} · ${nSerie} serie`, '#/');
+  if (week < curWeek(sch, today)) document.getElementById('subtitle').textContent = `Da completare nella settimana ${week} · ${nEs(exs.length)}`;
   setTab('home');
   document.body.classList.add('day-page');
   const links = ssLinks(sch.id, g, exs);
-  let h = cur ? switchBannerHTML(cur, `il giorno ${g}`) : '';
+  let h = cur ? switchBannerHTML(cur, `la giornata ${g}`, false) : '';
   h += `<h1 class="pg-title">${ttl(dayName(sch, g))}</h1>`;
   const gear = gearFor(sch, g);
   if (gear.length) h += `<div class="gear-blk"><div class="gearlbl">Porta con te</div><div class="gear">${gear.map((x) => `<span>${esc(x)}</span>`).join('')}</div></div>`;
   h += `<div class="ex-list">`;
   exs.forEach((e, i) => {
-    if (i > 0) {
-      const on = links.has(exs[i - 1].id);
-      h += `<button class="ss-link${on ? ' on' : ''}" data-ss="${i - 1}" aria-pressed="${on}">${on ? '⛓ In superserie · tocca per separare' : '+ Superserie con il precedente'}</button>`;
-    }
+    if (i > 0 && links.has(exs[i - 1].id)) h += `<div class="ss-tag">${ICO_LINK}In superserie</div>`;
     h += `<a class="ex-item${links.has(e.id) || (i > 0 && links.has(exs[i - 1].id)) ? ' in-ss' : ''}" href="#/esercizio/${esc(e.illustrazione)}?from=${encodeURIComponent(e.id)}">
       <div class="thumb paper">${thumbHTML(e)}</div>
       <div class="grow"><h3><span class="n">${i + 1}</span>${esc(e.nome)}</h3>
@@ -406,12 +413,10 @@ function renderDay(g, wParam) {
   });
   h += `</div>`;
   const opts = sch.settimane.map((d, i) => d ? `<option value="${i + 1}" ${i + 1 === week ? 'selected' : ''}>settimana ${i + 1}</option>` : '').join('');
-  h += `<div class="day-foot"><button class="btn primary block" id="start">Inizia giornata ${g}</button>
-    <div class="opt"><label class="wk-pick">Registra nella <select id="week" aria-label="Settimana in cui registrare">${opts}</select></label><a href="#/scheda/${sch.id}">Modifica giornata</a></div></div>`;
+  h += `<div class="day-foot"><button class="btn primary block" id="start">${cur ? `Concludi e inizia la ${g}` : `Inizia giornata ${g}`}</button>
+    <div class="opt"><label class="wk-pick">Registra nella <select id="week" aria-label="Settimana in cui registrare">${opts}</select></label><a href="#/scheda/${sch.id}?g=${encodeURIComponent(g)}">Modifica giornata</a></div></div>`;
   $app.innerHTML = h;
   document.getElementById('start').onclick = () => startSession(sch, g, +document.getElementById('week').value);
-  bindSwitchBanner(() => startSession(sch, g, +document.getElementById('week').value));
-  $app.querySelectorAll('[data-ss]').forEach((b) => { b.onclick = () => { const k = +b.dataset.ss; setSsLink(sch.id, g, exs, exs[k].id, !links.has(exs[k].id)); route(); }; });
 }
 // Superserie: per ogni scheda e giornata, gli id degli esercizi legati al successivo.
 // Se Danilo non ha mai scelto, valgono gli esercizi che nel diario hanno «superset» nel nome.
@@ -467,11 +472,12 @@ function closeOrDiscard(cur) {
   if (any) { cur.chiusa = true; cur.fine = cur.fine || Date.now(); } else S.sessions = S.sessions.filter((s) => s.id !== cur.id);
   S.current = null; stopTimer();
 }
-function switchBannerHTML(cur, nuovo) {
+// conBtn: il pulsante per concludere sta nel riquadro; nella giornata è già quello grande in basso
+function switchBannerHTML(cur, nuovo, conBtn = true) {
   const any = Object.values(cur.esercizi).some((r) => !r.saltato && r.serie.some((x) => x.fatto));
   return `<div class="card switch-banner" role="alert"><b>Hai un allenamento in corso (${esc(sessLabel(cur))}).</b>
     <div class="small">Vuoi concluderlo e iniziare ${esc(nuovo)}? ${any ? 'Le serie già fatte vengono salvate.' : 'Non ha serie fatte, quindi viene scartato.'}</div>
-    <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn primary small" id="swGo">Concludi e inizia</button><a class="btn small" href="#/sessione">Torna all'allenamento</a></div></div>`;
+    <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">${conBtn ? '<button class="btn primary small" id="swGo">Concludi e inizia</button>' : ''}<a class="btn small" href="#/sessione">Torna all'allenamento</a></div></div>`;
 }
 function bindSwitchBanner(onGo) { const b = document.getElementById('swGo'); if (b) b.onclick = onGo; }
 
@@ -499,16 +505,16 @@ let freeQuery = '';
 function renderFreePicker(sess) {
   stopAnim();
   const exs = sess.lista || [];
-  setTop('Aggiungi un esercizio', exs.length ? `Allenamento libero · ${exs.length} esercizi` : 'Allenamento libero · fuori scheda', exs.length ? null : '#/');
+  setTop('Aggiungi un esercizio', exs.length ? `Allenamento libero · ${nEs(exs.length)}` : 'Allenamento libero · fuori scheda', exs.length ? null : '#/');
   setTab('');
   const q = freeQuery.trim().toLowerCase();
   const items = catalog(S).filter((c) => !q || c.title.toLowerCase().includes(q) || c.primary.some((m) => (MUSCLES[m] || m).toLowerCase().includes(q)));
   const recent = [...new Set(S.sessions.filter((s) => s.libero && s.id !== sess.id).flatMap((s) => (s.lista || []).map((x) => x.illustrazione)))].slice(-8).reverse();
-  let h = `<div class="card settings"><label>Cerca<input id="fq" type="search" value="${esc(freeQuery)}" placeholder="nome o muscolo, es. panca, glutei" autocomplete="off"></label></div>`;
+  let h = `<input class="search" id="fq" type="search" value="${esc(freeQuery)}" placeholder="Cerca per nome o muscolo" aria-label="Cerca un esercizio" autocomplete="off">`;
   if (!q && recent.length) h += `<div class="section-title">Usati di recente</div><div class="pick-list">${recent.map((k) => catalog(S).find((c) => c.key === k)).filter(Boolean).map(pickHTML).join('')}</div>`;
-  h += `<div class="section-title">${q ? `${items.length} risultati` : 'Tutti gli esercizi'}</div><div class="pick-list">${items.slice(0, q ? 60 : 200).map(pickHTML).join('')}</div>`;
+  h += `<div class="section-title">${q ? `${items.length} ${items.length === 1 ? 'risultato' : 'risultati'}` : 'Tutti gli esercizi'}</div><div class="pick-list">${items.slice(0, q ? 60 : 200).map(pickHTML).join('')}</div>`;
   if (!items.length) h += `<div class="muted">Nessun esercizio trovato. Puoi crearlo da Gestisci le schede.</div>`;
-  h += `<div class="sticky-cta" style="display:grid;gap:8px">${exs.length ? '<button class="btn block" id="fBack">Torna all\'allenamento</button>' : '<button class="btn ghost block" id="fCancel">Annulla</button>'}</div>`;
+  h += `<div class="acts">${exs.length ? '<button class="btn ghost block" id="fBack">Torna all\'allenamento</button>' : '<button class="btn ghost block" id="fCancel">Annulla</button>'}</div>`;
   $app.innerHTML = h;
   const inp = document.getElementById('fq');
   inp.oninput = () => { freeQuery = inp.value; const pos = inp.selectionStart; renderFreePicker(sess); const n = document.getElementById('fq'); n.focus(); n.setSelectionRange(pos, pos); };
@@ -516,7 +522,7 @@ function renderFreePicker(sess) {
   const fb = document.getElementById('fBack'); if (fb) fb.onclick = () => { sess.aggiungi = false; save(); route(); };
   const fc = document.getElementById('fCancel'); if (fc) fc.onclick = () => { closeOrDiscard(sess); save(); location.hash = '#/'; };
 }
-const pickHTML = (c) => `<button class="card pick-item" data-key="${esc(c.key)}"><b>${esc(c.title)}</b><span class="muted small">${esc(c.primary.map((m) => MUSCLES[m] || m).join(', '))}${c.custom ? ' · creato da te' : ''}</span></button>`;
+const pickHTML = (c) => pickRow(c, `data-key="${esc(c.key)}"`, thumbHTML({ illustrazione: c.key }, c.title));
 function addFreeEx(sess, key) {
   const c = catalog(S).find((x) => x.key === key); if (!c) return;
   const prev = historyMov(key, sess.id).slice(-1)[0];
@@ -630,22 +636,22 @@ function renderSession() {
   h += `<div class="ex-head"><h2>${esc(e.nome)}</h2><div class="target-row"><div class="target">${e.libero ? `<b>${rec.serie.length} serie</b>` : `<b>${e.serie} × ${range}</b>`} · recupero ${fmtRest(rest)}${grp ? ' dopo il giro' : ''}</div><button class="calc-btn" id="calcBtn" type="button">${ICON_CALC}Calcola</button></div></div>`;
   if (grp) {
     const others = grp.filter((k) => k !== sess.idx).map((k) => exs[k].nome).join(' e ');
-    h += `<div class="ss-banner"><b>⛓ Superserie</b> con ${esc(others)}: una serie per esercizio, poi recupero. <button id="ssOff">Separa</button></div>`;
-  } else if (exs[sess.idx + 1]) {
-    h += `<div class="ss-banner off"><button id="ssOn">+ Fai in superserie con ${esc(exs[sess.idx + 1].nome)}</button></div>`;
+    h += `<div class="ss-banner"><b>${ICO_LINK}Superserie</b> con ${esc(others)}: una serie per esercizio, poi recupero. <button id="ssOff">Separa</button></div>`;
   }
-  h += `<div class="split"><div class="figure-wrap session-fig"><div class="paper figbox" id="fig">${lib ? figureSVG(lib, 1, { label: lib.title }) : customFor(e) ? bodyMapSVG(prim, sec, { sex: sexFig() }) : ''}</div>${lib ? '<button class="play">▶ Movimento</button>' : ''}</div><div class="side">`;
+  // sotto le serie va tutto quello che non serve per segnare: così la serie in corso si vede appena apri
+  let sotto = '';
+  h += `<div class="split"><div class="figure-wrap session-fig"><div class="paper figbox" id="fig">${lib ? figureSVG(lib, 1, { label: lib.title }) : customFor(e) ? bodyMapSVG(prim, sec, { sex: sexFig() }) : ''}</div>${lib ? `<button class="play">${ICO_PLAY}Movimento</button>` : ''}</div><div class="side">`;
   h += `<div class="mus">${prim.map((m) => `<span class="p">${esc(MUSCLES[m])}</span>`).join('')}${sec.map((m) => `<span>${esc(MUSCLES[m])}</span>`).join('')}</div>`;
   if (lastH) {
     h += `<div class="prev last-box"><span>Volta scorsa · ${dShort(lastH.data)}${e.libero && lastH.dove ? ` · ${esc(lastH.dove)}` : ''}</span><b class="num">${esc(loadText(e, lastH))} · ${esc(repsText(lastH, e.serie))}</b></div>`;
     if (hist.length > 1) {
-      h += `<details class="prev-more"><summary>Le volte prima</summary><table class="num">${hist.slice(-4, -1).reverse().map((x) => `<tr><td>${e.libero ? `${dShort(x.data)} <span class="muted">${esc(x.dove || '')}</span>` : `Sett. ${x.settimana} <span class="muted">${dShort(x.data)}</span>`}</td><td>${esc(loadText(e, x))}</td><td>${esc(repsText(x, e.serie))}</td></tr>`).join('')}</table></details>`;
+      sotto += `<details class="prev-more"><summary>Le volte prima</summary><table class="num">${hist.slice(-4, -1).reverse().map((x) => `<tr><td>${e.libero ? `${dShort(x.data)} <span class="muted">${esc(x.dove || '')}</span>` : `Sett. ${x.settimana} <span class="muted">${dShort(x.data)}</span>`}</td><td>${esc(loadText(e, x))}</td><td>${esc(repsText(x, e.serie))}</td></tr>`).join('')}</table></details>`;
     }
-    if (atTop(e, lastH)) h += `<div class="hint">L'ultima volta sei arrivato in cima al range (${e.range[1]} rip.) in tutte le serie: con la doppia progressione puoi salire di carico. Di quanto lo decide il PT.</div>`;
+    if (atTop(e, lastH)) sotto = `<div class="hint">L'ultima volta sei arrivato in cima al range (${e.range[1]} rip.) in tutte le serie: con la doppia progressione puoi salire di carico. Di quanto lo decide il PT.</div>` + sotto;
   } else h += `<div class="prev last-box"><span>Volta scorsa</span><span>Nessun dato precedente.</span></div>`;
   h += `</div></div>`;
   const note = (e.note || '').replace(/Rec\.[^.]*\.\s*/, '').replace(/Rip\.[^.]*\.?\s*/, '').trim();
-  if (note) h += `<div class="note" style="margin-top:12px">${esc(note)}</div>`;
+  if (note) sotto = `<div class="note">${esc(note)}</div>` + sotto;
 
   // serie: tabella con la serie in corso in evidenza
   const curSet = rec.serie.findIndex((x) => !x.fatto);
@@ -655,10 +661,10 @@ function renderSession() {
   if (['arm', 'single', 'sum', 'barbell'].includes(e.tipoCarico) && !e.libero) {
     const lt = e.tipoCarico === 'single' ? null : e.tipoCarico; // «un manubrio» di prima: conta com'è finché non scegli
     const ref = rec.serie[curSet >= 0 ? curSet : rec.serie.length - 1]?.carico ?? null;
-    h += `<div class="lt-pick"><div class="lt-l">Carico:</div><div class="lt-segs" role="radiogroup">${[['arm', 'Per braccio'], ['sum', 'Somma manubri'], ['barbell', 'Bilanciere']].map(([k, l]) => `<button data-lt="${k}" role="radio" aria-checked="${k === lt}">${l}</button>`).join('')}</div>
-      ${lt === 'arm' && ref != null ? `<div class="lt-n">${fmt(ref)} kg → ${fmt(ref * 2)} kg</div>` : ''}</div>`;
+    sotto = `<div class="lt-pick"><div class="lt-l">Carico:</div><div class="lt-segs" role="radiogroup">${[['arm', 'Per braccio'], ['sum', 'Somma manubri'], ['barbell', 'Bilanciere']].map(([k, l]) => `<button data-lt="${k}" role="radio" aria-checked="${k === lt}">${l}</button>`).join('')}</div>
+      ${lt === 'arm' && ref != null ? `<div class="lt-n">${fmt(ref)} kg → ${fmt(ref * 2)} kg</div>` : ''}</div>` + sotto;
   }
-  h += `<div class="sets-hd"><span class="hd-n">Serie</span><span>${esc(lbl.charAt(0).toUpperCase() + lbl.slice(1))}</span><span>Rip.</span><span></span></div><div class="sets">`;
+  h += `<div class="sets-hd"><span class="hd-n">N.</span><span>${esc(lbl.charAt(0).toUpperCase() + lbl.slice(1))}</span><span>Rip.</span><span></span></div><div class="sets">`;
   rec.serie.forEach((x, i) => {
     const cl = x.fatto ? 'done' : i === curSet ? 'cur' : 'todo';
     const lv = isBw ? x.zavorra : x.carico;
@@ -671,6 +677,9 @@ function renderSession() {
   h += `</div>`;
   if (e.libero) h += `<div class="row free-tools"><button class="btn small ghost" id="setAdd">+ Serie</button>${rec.serie.length > 1 && !rec.serie[rec.serie.length - 1].fatto ? '<button class="btn small ghost" id="setDel">− Serie</button>' : ''}<span class="grow"></span><button class="btn small ghost" id="exDel">Togli esercizio</button></div>`;
   if (isBw) h += `<div class="bw-info">Peso corporeo usato: <b>${fmt(sess.pesoCorporeo)} kg</b>. Il carico è peso corporeo + zavorra (senza zavorra, solo peso corporeo). Il peso viene dalle pesate di questa settimana.</div>`;
+
+  if (!grp && exs[sess.idx + 1]) sotto += `<div class="ss-banner off"><button id="ssOn">+ Fai in superserie con ${esc(exs[sess.idx + 1].nome)}</button></div>`;
+  h += `<div class="sess-more">${sotto}</div>`;
 
   // fascia scura dei comandi
   const allDone = curSet === -1;
@@ -740,7 +749,14 @@ function renderSession() {
   };
   document.getElementById('finish').onclick = () => { location.hash = '#/riepilogo'; };
   if (sess.libero) bindFreeSession(sess, e, rec);
+  showCurSet();
   keepAwake();
+}
+// sui telefoni piccoli: se la serie in corso è coperta dalla fascia scura, la pagina scorre quanto basta
+function showCurSet() {
+  const row = $app.querySelector('.set.cur'), foot = $app.querySelector('.sess-foot'); if (!row || !foot) return;
+  const over = row.getBoundingClientRect().bottom + 8 - foot.getBoundingClientRect().top;
+  if (over > 0) window.scrollBy(0, over);
 }
 
 function toggleSet(sess, e, rec, i, rest, exs) {
@@ -781,13 +797,15 @@ function toggleSet(sess, e, rec, i, rest, exs) {
 
 function showList(sess, exs) {
   const sch = sessSch(sess);
-  let h = `<div class="ex-list">`;
+  let h = `<div class="ex-list sess-list">`;
   exs.forEach((x, i) => {
     const r = sess.esercizi[x.id];
-    const st = r?.saltato ? 'saltato' : isExDone(sess, x) ? 'fatto' : r ? `${r.serie.filter((s) => s.fatto).length}/${x.serie} serie` : '';
-    h += `<button class="card ex-item ${isExDone(sess, x) ? 'done' : ''}" data-i="${i}" style="text-align:left;border:1px solid var(--line);cursor:pointer;${i === sess.idx ? 'border-color:var(--accent)' : ''}">
+    const done = isExDone(sess, x), n = r ? r.serie.filter((k) => k.fatto).length : 0, tot = r ? r.serie.length : x.serie;
+    const cur = i === sess.idx;
+    const st = r?.saltato ? 'saltato' : done ? `${ICO_CHECK}${tot} serie fatte` : `${cur ? 'In corso · ' : ''}${n} di ${tot} serie`;
+    h += `<button class="ex-item${done ? ' done' : ''}${cur ? ' cur' : ''}" data-i="${i}"${cur ? ' aria-current="true"' : ''}>
       <div class="thumb paper">${thumbHTML(x, x.nome)}</div>
-      <div class="grow"><h3>${i + 1}. ${esc(x.nome)}</h3><div class="sub">${esc(st)}</div></div></button>`;
+      <div class="grow"><h3><span class="n">${i + 1}</span>${esc(x.nome)}</h3><div class="sub">${st}</div></div></button>`;
   });
   h += `</div>`;
   stopAnim();
@@ -973,16 +991,16 @@ function renderLibrary() {
   const curId = hasScheda() ? schedaFor(todayISO()).id : null;
   let h = `<header class="mast"><div class="kick">${keys.length} movimenti</div><h1>Esercizi</h1></header>`;
   h += `<input class="search" id="q" type="search" placeholder="Cerca un esercizio" value="${esc(libQuery)}">`;
-  h += `<div class="lib-body" id="body"></div>`;
+  h += `<div class="lib-body" id="body"></div><p class="lib-hint" id="hint" aria-live="polite"></p>`;
   h += `<div class="filters">${['tutti', ...LIB_GROUPS].map((g) => `<button data-g="${g}">${g === 'tutti' ? 'Tutti' : esc(groupLabel(g))}</button>`).join('')}</div>`;
-  h += `<p class="lib-hint" id="hint" aria-live="polite"></p><div id="results"></div>`;
+  h += `<div id="results"></div>`;
   $app.innerHTML = h;
   const $body = document.getElementById('body'), $filters = $app.querySelector('.filters');
   const tile = (k) => {
     const L = LIB[k] || CUS[k];
     const ids = [...new Set((used.get(k) || []).map((x) => x.s.id))];
     const sch = ids.includes(curId) ? '<i>in scheda</i>' : ids.length ? esc(ids.map((i) => `scheda ${i}`).join(', ')) : '';
-    return `<a class="card tile" href="#/esercizio/${k}"><div class="paper">${LIB[k] ? figureSVG(L, 1, { lite: true, label: L.title }) : bodyMapSVG(L.primary, L.secondary || [], { sex: sexFig() })}</div><h3>${esc(L.title)}</h3><div class="sub">${esc(L.primary.map((m) => MUSCLES[m]).join(', '))}${sch ? ` · ${sch}` : ''}</div></a>`;
+    return `<a class="card tile" href="#/esercizio/${k}"><div class="paper">${LIB[k] ? figureSVG(L, 1, { lite: true, label: L.title }) : bodyMapSVG(L.primary, L.secondary || [], { sex: sexFig() })}</div><h3>${esc(L.title)}</h3><div class="sub">${esc(L.primary.map((m) => MUSCLES[m]).join(', '))}${sch ? `<span class="sch">${sch}</span>` : ''}</div></a>`;
   };
   const grid = (ks) => `<div class="grid">${ks.map(tile).join('')}</div>`;
   const drawList = () => {
@@ -992,7 +1010,7 @@ function renderLibrary() {
     const main = all ? found : found.filter((k) => trains(k, 'primary'));
     const also = all ? [] : found.filter((k) => !trains(k, 'primary') && trains(k, 'secondary'));
     const n = main.length + also.length;
-    document.getElementById('hint').textContent = !all ? `${groupLabel(libFilter)}: ${n} ${n === 1 ? 'esercizio' : 'esercizi'}` : q ? '' : 'Tocca un muscolo per vedere i suoi esercizi.';
+    document.getElementById('hint').textContent = !all ? `${groupLabel(libFilter)}: ${nEs(n)}` : q ? '' : 'Tocca un muscolo per vedere i suoi esercizi.';
     document.getElementById('results').innerHTML = !n ? '<div class="empty">Nessun esercizio trovato</div>'
       : all ? grid(main) : (main.length ? `<div class="section-title">Muscolo principale</div>${grid(main)}` : '') + (also.length ? `<div class="section-title">Muscolo secondario</div>${grid(also)}` : '');
   };
@@ -1056,26 +1074,26 @@ function renderExercise(key, from) {
   const back = fromEx ? `#/giorno/${fromEx.ex.giorno}` : '#/esercizi';
   setTop(L.title, used.map((x) => x.e.nome).filter((v, i, a) => a.indexOf(v) === i).join(' · '), back);
   setTab(fromEx ? 'home' : 'esercizi');
-  let h = `<div class="paper pair" style="margin-bottom:12px">${pairSVG4(L, { sex: sexFig() })}</div>` + `<div class="split"><div class="figure-wrap"><div class="paper" id="fig">${figureSVG(L, 1, { label: L.title })}</div><button class="play">▶ Movimento</button></div>`;
+  let h = `<div class="paper pair" style="margin-bottom:12px">${pairSVG4(L, { sex: sexFig() })}</div>` + `<div class="split"><div class="figure-wrap"><div class="paper" id="fig">${figureSVG(L, 1, { label: L.title })}</div><button class="play">${ICO_PLAY}Movimento</button></div>`;
   h += `<div class="bodymap"><div class="paper">${bodyMapSVG(L.primary, L.secondary, { sex: sexFig() })}</div><div class="legend"><span><i style="background:var(--accent)"></i>principale</span><span><i style="background:var(--accent-2)"></i>secondario</span></div></div></div>`;
   h += `<div class="chips" style="margin-top:12px">${L.primary.map((m) => `<span class="chip"><span class="dot"></span>${esc(MUSCLES[m])}</span>`).join('')}${L.secondary.map((m) => `<span class="chip sec"><span class="dot"></span>${esc(MUSCLES[m])}</span>`).join('')}</div>`;
-  h += `<div class="section-title">Esecuzione</div><div class="card" style="padding:12px 14px"><ul class="tips">${L.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
+  h += `<div class="section-title">Esecuzione</div><ul class="tips">${L.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
   const ordered = [...used].sort((a, b) => (fromEx && a.e.id === fromEx.ex.id ? -1 : fromEx && b.e.id === fromEx.ex.id ? 1 : b.s.id - a.s.id));
   for (const { e, s } of ordered) {
     const hist = history(e);
-    h += `<div class="section-title">${esc(e.nome)} · Scheda ${s.id}, giorno ${esc(e.giorno)}</div>`;
-    h += `<div class="card prev"><div class="muted" style="font-size:14px;margin-bottom:6px">${e.serie} × ${esc(rangeTxt(e))}${e.recupero ? ` · rec. ${esc(e.recupero)}` : ''}</div>`;
+    h += `<div class="section-title">${esc(e.nome)} · Scheda ${s.id}, giornata ${esc(e.giorno)}</div>`;
+    h += `<div class="ex-hist"><div class="muted" style="font-size:14px">${e.serie} × ${esc(rangeTxt(e))}${e.recupero ? ` · rec. ${esc(e.recupero)}` : ''}</div>`;
     if (hist.length) {
       const pts = hist.map((x) => ({ x: x.settimana, y: x.carico, label: `Sett. ${x.settimana}`, short: `S${x.settimana}` }));
       h += `<div class="chart">${chartSVG(pts)}</div>`;
-      h += `<table class="num"><tr><th>Sett.</th><th>Carico</th><th>Rip.</th></tr>${hist.slice().reverse().map((x) => `<tr><td>${x.settimana}${x.data ? ` <span class="muted">(${dShort(x.data)})</span>` : ''}</td><td>${esc(loadText(e, x))}</td><td>${esc(repsText(x, e.serie))}</td></tr>`).join('')}</table>`;
+      h += `<table class="tbl num"><tr><th>Sett.</th><th>Carico</th><th>Rip.</th></tr>${hist.slice().reverse().map((x) => `<tr><td>${x.settimana}${x.data ? ` <span class="muted">${dShort(x.data)}</span>` : ''}</td><td>${esc(loadText(e, x))}</td><td>${esc(repsText(x, e.serie))}</td></tr>`).join('')}</table>`;
     } else h += `<div class="muted">Nessun carico registrato.</div>`;
     h += `</div>`;
   }
   const lib = historyMov(key).filter((x) => x.dove === 'Libero');
   if (lib.length) {
     const ex0 = { tipoCarico: guessLoad(L.title) };
-    h += `<div class="section-title">Negli allenamenti liberi</div><div class="card prev"><table class="num"><tr><th>Data</th><th>Carico</th><th>Rip.</th></tr>${lib.slice().reverse().map((x) => `<tr><td>${dShort(x.data)}</td><td>${esc(loadText(ex0, x))}</td><td>${esc(repsText(x))}</td></tr>`).join('')}</table></div>`;
+    h += `<div class="section-title">Negli allenamenti liberi</div><div class="ex-hist"><table class="tbl num"><tr><th>Data</th><th>Carico</th><th>Rip.</th></tr>${lib.slice().reverse().map((x) => `<tr><td>${dShort(x.data)}</td><td>${esc(loadText(ex0, x))}</td><td>${esc(repsText(x))}</td></tr>`).join('')}</table></div>`;
   }
   $app.innerHTML = h;
   animate(document.getElementById('fig'), L, L.title);
@@ -1113,13 +1131,14 @@ const MISURE_CALC = [['massa_magra', 'Massa magra', 'kg'], ['massa_grassa', 'Mas
 const misuraLabel = (k) => ([...MISURE, ...MISURE_CALC].find((m) => m[0] === k) || [k, k])[1];
 const misuraUnit = (k) => ([...MISURE, ...MISURE_CALC].find((m) => m[0] === k) || [k, k, ''])[2];
 
+const MIS_BREVE = { grasso_pct: 'Grasso', viscerale: 'Viscerale', massa_muscolare: 'Muscoli', muscolo_pct: 'Muscoli', basale: 'Basale' }; // etichette corte nel modulo a due colonne
 function misuraForm() {
   const today = todayISO();
   return `<details class="card weigh misura" id="misura"><summary><h3>Nuova misurazione</h3><span class="muted" style="font-size:13px">Peso, BF, circonferenze. Compila solo quello che hai misurato.</span></summary>
-    <label class="mrow"><span>Data</span><input type="date" id="mdate" value="${today}" max="${today}"></label>
-    ${MISURE.map(([k, l, u, st]) => `<label class="mrow"><span>${l}</span><span class="minp"><input type="text" inputmode="decimal" autocomplete="off" data-m="${k}" aria-label="${l} in ${u}"><small>${u}</small></span></label>`).join('')}
+    <div class="mis-grid"><label class="mrow full"><span>Data</span><input type="date" id="mdate" value="${today}" max="${today}"></label>
+    ${MISURE.map(([k, l, u, st]) => `<label class="mrow"><span>${MIS_BREVE[k] || l}</span><span class="minp"><input type="text" inputmode="decimal" autocomplete="off" data-m="${k}" aria-label="${l} in ${u}"><small>${u}</small></span></label>`).join('')}
     <div class="muted" id="mcalc" style="font-size:13px">Con peso e BF calcolo massa magra e massa grassa, come nel diario.</div>
-    <button class="btn primary block" id="msave">Salva misurazione</button>
+    <button class="btn primary block" id="msave">Salva misurazione</button></div>
     <details class="m-imp" id="mimp"><summary>Importa misurazioni vecchie (JSON)</summary>
       <p class="muted small">Incolla il testo JSON oppure scegli un file. Puoi mettere solo le misure che hai, la data può essere anche 15/10/2025. Se una data c'è già, i valori nuovi si aggiungono a quelli salvati.</p>
       <pre class="m-ex">{"misure": [
@@ -1217,8 +1236,8 @@ function bindMisura() {
     toast(`Importate: ${res.nuove} nuove${res.agg ? `, ${res.agg} aggiornate` : ''}`); route();
   };
 }
-const sign = (n, d = 1) => (n == null ? '–' : `${n > 0 ? '+' : ''}${fmt(n, d)}`);
-const pct = (n) => (n == null ? '–' : `${n > 0 ? '+' : ''}${fmt(n * 100, 0)}%`);
+const sign = (n, d = 1) => (n == null ? '–' : `${n > 0 ? '+' : ''}${fmt(n, d).replace('-', '−')}`);
+const pct = (n) => (n == null ? '–' : `${n > 0 ? '+' : ''}${fmt(n * 100, 0).replace(/^-/, '−').replace(/^−0$/, '0')}%`);
 const tone = (n) => (n == null || Math.abs(n) < 1e-4 ? '' : n > 0 ? 'up' : 'down');
 const kpiCard = (lbl, val, unit, sub, cls = '') => `<div class="card kpi ${cls}"><span class="kpi-l">${lbl}</span><b class="num">${val}<small>${unit}</small></b><span class="kpi-s">${sub}</span></div>`;
 
@@ -1227,9 +1246,9 @@ function pesataForm(st) {
   const today = todayISO();
   const oggi = st.pesate.find((p) => p.data === today);
   const nota = oggi ? `già ${fmt(oggi.peso)} kg${oggi.fonte === 'diario' ? ' dal diario' : ''}: salvando la sostituisci` : last ? `ultima ${fmt(last.peso)} kg il ${dShort(last.data)}` : '';
-  return `<div class="weigh" id="weigh"><div class="w-lb"><b>Pesata di oggi</b><input type="date" id="wdate" value="${today}" max="${today}" aria-label="Data della pesata"><small>${nota}</small></div>
+  return `<div class="weigh" id="weigh"><div class="w-lb"><b>Pesata di oggi</b><input type="date" id="wdate" value="${today}" max="${today}" aria-label="Data della pesata"></div>
     <button class="pm" data-w="-" aria-label="Meno 0,1 kg">−</button><input class="w-v num" id="wkg" inputmode="decimal" value="${fmt(oggi ? oggi.peso : last ? last.peso : 64)}" aria-label="Peso in kg"><button class="pm" data-w="+" aria-label="Più 0,1 kg">+</button>
-    <button class="btn primary sv" id="wsave">Salva</button></div>`;
+    <button class="btn primary sv" id="wsave">Salva</button>${nota ? `<small class="w-n">${nota}</small>` : ''}</div>`;
 }
 function bindPesata() {
   const el = document.getElementById('weigh'); if (!el) return;
@@ -1257,7 +1276,8 @@ function renderHistory(sub = 'riepilogo') {
   const curSch = hasScheda() ? schedaFor(today).id : null;
   if (storicoScheda == null) storicoScheda = curSch;
   let h = `<header class="mast"><div class="kick">Calcolato sul telefono</div><h1>Storico</h1></header>`;
-  h += `<nav class="segs stabs" role="tablist">${subs.map(([k, l]) => `<a href="#/storico/${k}" role="tab" aria-selected="${k === sub}"${k === 'impostazioni' ? ` class="gear-tab" aria-label="${l}" title="${l}"` : ''}>${k === 'impostazioni' ? GEAR_SVG : l}</a>`).join('')}</nav>`;
+  const tab = (k, l, x = '') => `<a href="#/storico/${k}" role="tab" aria-selected="${k === sub}"${x}>`;
+  h += `<div class="stabs-w" role="tablist"><nav class="segs stabs" role="presentation">${subs.filter(([k]) => k !== 'impostazioni').map(([k, l]) => `${tab(k, l)}${l}</a>`).join('')}</nav>${subs.filter(([k]) => k === 'impostazioni').map(([k, l]) => `${tab(k, l, ` class="gear-tab" aria-label="${l}" title="${l}"`)}${GEAR_SVG}</a>`).join('')}</div>`;
   const schSel = () => `<div class="sch-sel">${DATA.schede.map((x) => `<button data-sch="${x.id}" aria-pressed="${x.id === storicoScheda}">Scheda ${x.id}</button>`).join('')}</div>`;
   const pesoChart = (ps) => lineChart({ series: [
     { name: 'pesate', color: 'var(--muted-2)', width: 1.1, r: 2, dotFill: 'var(--muted-2)', points: ps.map((p) => ({ x: Date.parse(p.data), y: p.peso, tip: `${dShort(p.data)}: ${fmt(p.peso)} kg${p.fonte === 'app' ? ' (app)' : ''}` })), endLabel: false },
@@ -1280,8 +1300,8 @@ function renderHistory(sub = 'riepilogo') {
     h += `<div class="chart-card">${secH('Peso giornaliero', [[30, '30 g'], [60, '60 g'], [0, 'Tutto']].map(([v, l]) => `<button class="rng" data-range="${v}" aria-pressed="${v === pesoRange}">${l}</button>`).join(''))}${pesoChart(ps)}</div>`;
     const pw = st.pesoSett;
     h += `<div class="chart-card">${secH('Media per settimana')}
-      ${lineChart({ series: [{ name: 'Peso medio', color: 'var(--text)', width: 2, r: 3.2, dotFill: 'var(--text)', points: pw.map((w) => ({ x: w.globale, y: w.peso, hollow: w.n < 3, tip: `Sett. ${w.globale} (dal ${dShort(w.dal)}): ${fmt(w.peso, 2)} kg · ${w.n} pesate` })) }],
-        xLabels: pw.filter((w, i) => i % Math.ceil(pw.length / 6) === 0 || i === pw.length - 1).map((w) => ({ x: w.globale, label: `S${w.globale}` })), yFmt: (v) => fmt(v, 1), endLabel: false })}
+      ${lineChart({ series: [{ name: 'Peso medio', color: 'var(--text)', width: 2, r: 3.2, dotFill: 'var(--text)', points: pw.map((w) => ({ x: w.globale, y: w.peso, hollow: w.n < 3, tip: `Settimana dal ${dShort(w.dal)}: ${fmt(w.peso, 2)} kg · ${w.n} pesate` })) }],
+        xLabels: pw.filter((w, i) => i % Math.ceil(pw.length / 5) === 0 || i === pw.length - 1).map((w) => ({ x: w.globale, label: dShort(w.dal) })), yFmt: (v) => fmt(v, 1), endLabel: false })}
       <p class="fine">Media delle pesate di ogni settimana (da lunedì). Il cerchio vuoto segna le settimane con meno di tre pesate.</p></div>`;
     // dall'inizio: prima e ultima misura di ogni voce
     const M = st.misure;
@@ -1293,7 +1313,7 @@ function renderHistory(sub = 'riepilogo') {
       if (!keys.includes(misuraKey)) misuraKey = keys[0];
       const dLungo = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
       h += secH(`Dall'inizio, ${dLungo(M[0].data)}`, keys.length ? `<label class="sel-wrap"><span>${esc(misuraLabel(misuraKey))}</span><select id="mkey" aria-label="Andamento di una misura">${keys.map((k) => `<option value="${k}" ${k === misuraKey ? 'selected' : ''}>${misuraLabel(k)}</option>`).join('')}</select></label>` : '');
-      if (righe.length) h += `<table class="tbl dall num"><tr><th></th><th>${dShort(M[0].data).replace(/^0/, '')}</th><th>${dShort(M[M.length - 1].data).replace(/^0/, '')}</th><th>Var.</th></tr>${righe.map((r) => { const dv = r.z - r.a; return `<tr><td>${r.l}</td><td>${fmt(r.a, r.d)}${r.u === '%' ? '%' : ''}</td><td>${fmt(r.z, r.d)}${r.u === '%' ? '%' : ''}</td><td class="${(r.good > 0 && dv > 1e-9) || (r.good < 0 && dv < -1e-9) ? 'up' : ''}">${sign(dv, r.d)}${r.u === '%' ? '' : ' ' + r.u}</td></tr>`; }).join('')}</table>`;
+      if (righe.length) h += `<table class="tbl dall num"><tr><th></th><th>${dShort(M[0].data)}</th><th>${dShort(M[M.length - 1].data)}</th><th>Var.</th></tr>${righe.map((r) => { const dv = r.z - r.a; return `<tr><td>${r.l}</td><td>${fmt(r.a, r.d)}${r.u === '%' ? '%' : ''}</td><td>${fmt(r.z, r.d)}${r.u === '%' ? '%' : ''}</td><td class="${(r.good > 0 && dv > 1e-9) || (r.good < 0 && dv < -1e-9) ? 'up' : ''}">${sign(dv, r.d)} ${r.u === '%' ? 'punti' : r.u}</td></tr>`; }).join('')}</table>`;
       if (misuraKey) {
         const pts = M.filter((m) => m[misuraKey] != null);
         h += `<div class="chart-card mis-chart"><div class="mis-l">Andamento · ${esc(misuraLabel(misuraKey))}</div>${lineChart({ series: [{ name: misuraLabel(misuraKey), color: 'var(--text)', width: 2, r: 3.2, points: pts.map((m) => ({ x: Date.parse(m.data), y: m[misuraKey], tip: `${dShort(m.data)}: ${fmt(m[misuraKey], misuraKey === 'basale' ? 0 : 2)} ${misuraUnit(misuraKey)}${m.fonte === 'app' ? ' (app)' : ''}` })) }],
@@ -1310,7 +1330,7 @@ function renderHistory(sub = 'riepilogo') {
       const lp = st.misure.filter((m) => m.muscolo_pct != null).pop();
       if (lp && (!lm || lp.data > lm.data)) bits.push(`massa muscolare ${fmt(lp.muscolo_pct, 1)}% (${dShort(lp.data)})`);
       let t = bits.length ? bits.join(' · ') + '. ' : '';
-      if (!alt || !S.settings.nascita) t += `Per BMI ed età inserisci ${!alt && !S.settings.nascita ? 'altezza e data di nascita' : !alt ? 'l\'altezza' : 'la data di nascita'} nelle impostazioni (⚙). `;
+      if (!alt || !S.settings.nascita) t += `Per BMI ed età inserisci ${!alt && !S.settings.nascita ? 'altezza e data di nascita' : !alt ? 'l\'altezza' : 'la data di nascita'} nelle <a href="#/storico/impostazioni">impostazioni</a>. `;
       if (M.length) t += 'La bioimpedenza varia con idratazione e orario: leggila come tendenza.';
       if (t) h += `<p class="fine">${t}</p>`;
     }
@@ -1334,8 +1354,8 @@ function renderHistory(sub = 'riepilogo') {
     const ms = st.massimali.filter((m) => m.scheda === sch.id);
     const bases = [...new Set(ms.map((m) => m.base))];
     h += `<div class="chart-card">${secH('Massimali stimati')}<p class="fine">1RM stimato con Epley, carico × (1 + rip./30). Solo settimane complete: sono limiti inferiori, non massimali testati.</p>
-      ${ms.length ? lineChart({ series: bases.map((b, i) => ({ name: b, color: PAL[i % PAL.length], width: 2.2, r: 3, dotFill: PAL[i % PAL.length], points: ms.filter((m) => m.base === b).map((m) => ({ x: m.globale, y: m.e1rm, tip: `${b} · sett. ${m.globale}: ${fmt(m.e1rm, 1)} kg` })) })),
-        xLabels: [...new Set(ms.map((m) => m.globale))].map((g) => ({ x: g, label: `S${g}` })), yFmt: (v) => fmt(v, 0), endLabel: false, bands: cyBands(ms.map((m) => m.globale)) }) : '<div class="chart-empty">Ancora nessuna settimana completa in questa scheda.</div>'}</div>`;
+      ${ms.length ? lineChart({ series: bases.map((b, i) => ({ name: b, color: PAL[i % PAL.length], width: 2.2, r: 3, dotFill: PAL[i % PAL.length], points: ms.filter((m) => m.base === b).map((m) => ({ x: m.globale, y: m.e1rm, tip: `${b} · sett. ${m.settimana}: ${fmt(m.e1rm, 1)} kg` })) })),
+        xLabels: [...new Map(ms.map((m) => [m.globale, m.settimana]))].map(([g, w]) => ({ x: g, label: `S${w}` })), yFmt: (v) => fmt(v, 0), endLabel: false, bands: cyBands(ms.map((m) => m.globale)) }) : '<div class="chart-empty">Ancora nessuna settimana completa in questa scheda.</div>'}</div>`;
     // andamento di un movimento attraverso tutte le schede
     const mov = (c) => { const r = exById(c.id); return r ? r.ex.illustrazione || c.id : c.id; };
     const movs = new Map(); // key -> {label, scheda}
@@ -1353,9 +1373,9 @@ function renderHistory(sub = 'riepilogo') {
       h += `<div class="chart-card">${secH('Andamento di un esercizio')}
         <div class="es-pick"><select id="essel" class="sel-link big" aria-label="Esercizio">${[...movs.entries()].sort((a, b) => (b[1].scheda === sch.id) - (a[1].scheda === sch.id) || a[1].label.localeCompare(b[1].label, 'it')).map(([k, v]) => `<option value="${esc(k)}" ${k === esSel ? 'selected' : ''}>${esc(v.label)}${v.scheda !== sch.id ? ` (scheda ${v.scheda})` : ''}</option>`).join('')}</select><span>${schIds.length > 1 ? 'tutte le schede' : `scheda ${schIds[0] || sch.id}`}</span></div>
         ${lineChart({ series: [
-          { name: 'carico (kg)', color: 'var(--text)', width: 2.2, r: 3.6, points: rows.map((r) => ({ x: r.globale, y: r.carico, hollow: !cyOn, fill: 'var(--text)', ring: cyIn(r) ? 'var(--cy)' : null, label: r.repsFatte != null || r.reps != null ? fmt(r.repsFatte ?? r.reps, 2) : '', tip: `Sett. ${r.globale} (scheda ${r.scheda}, S${r.settimana}): ${fmt(r.carico)} kg × ${fmt(r.reps, 2)}${r.piu ? ' · «+»' : ''}${r.fonte === 'app' ? ' (app)' : ''}${cyIn(r) ? ' · in ciclo' : ''}` })) },
-          { name: '1RM stimato', color: 'var(--accent)', width: 1.8, dash: '5 4', dots: false, points: rows.map((r) => ({ x: r.globale, y: Math.round(r.carico * (1 + (r.repsFatte ?? r.reps ?? 0) / 30) * 10) / 10, tip: `Sett. ${r.globale}: 1RM stimato ${fmt(r.carico * (1 + (r.repsFatte ?? r.reps ?? 0) / 30), 1)} kg` })) },
-        ], markers, labelRow: 'rip.', height: 220, bands: cyOn ? cyBands(rows.map((r) => r.globale)) : [], legend: !cyAny, xLabels: rows.filter((r, i) => i % step === 0 || i === rows.length - 1).map((r) => ({ x: r.globale, label: dShort(r.data).replace(/^0/, '').replace('/0', '/') })), yFmt: (v) => fmt(v, 0), endLabel: false })}
+          { name: 'carico (kg)', color: 'var(--text)', width: 2.2, r: 3.6, points: rows.map((r) => ({ x: r.globale, y: r.carico, hollow: !cyOn, fill: 'var(--text)', ring: cyIn(r) ? 'var(--cy)' : null, label: r.repsFatte != null || r.reps != null ? fmt(r.repsFatte ?? r.reps, 2) : '', tip: `Scheda ${r.scheda}, sett. ${r.settimana}: ${fmt(r.carico)} kg × ${fmt(r.reps, 2)}${r.piu ? ' · «+»' : ''}${r.fonte === 'app' ? ' (app)' : ''}${cyIn(r) ? ' · in ciclo' : ''}` })) },
+          { name: '1RM stimato', color: 'var(--accent)', width: 1.8, dash: '5 4', dots: false, points: rows.map((r) => ({ x: r.globale, y: Math.round(r.carico * (1 + (r.repsFatte ?? r.reps ?? 0) / 30) * 10) / 10, tip: `Scheda ${r.scheda}, sett. ${r.settimana}: 1RM stimato ${fmt(r.carico * (1 + (r.repsFatte ?? r.reps ?? 0) / 30), 1)} kg` })) },
+        ], markers, labelRow: 'rip.', height: 220, bands: cyOn ? cyBands(rows.map((r) => r.globale)) : [], legend: !cyAny, xLabels: rows.filter((r, i) => i % step === 0 || i === rows.length - 1).map((r) => ({ x: r.globale, label: dShort(r.data) })), yFmt: (v) => fmt(v, 0), endLabel: false })}
         ${cyAny ? CY.CICLO_LEGEND + cyConfronto(rows, cyIn) : ''}
         <p class="fine">Sotto ogni punto le ripetizioni medie per serie. Tocca un punto per il dettaglio della settimana.${movs.get(esSel) && /zavorr|trazion|dip/i.test(movs.get(esSel).label) ? ' Il carico comprende il peso corporeo.' : ''}</p></div>`;
     }
@@ -1379,22 +1399,21 @@ function renderHistory(sub = 'riepilogo') {
   if (sub === 'volume') {
     const ws = st.settimane.filter((x) => x.tonn > 0).sort((a, b) => a.globale - b.globale);
     h += `<div class="chart-card">${secH('Tonnellaggio per settimana')}<p class="fine">Serie × ripetizioni × carico. Più chiare le settimane incomplete. Tra schede diverse il volume non è confrontabile.</p>
-      ${barChart({ bars: ws.map((x) => ({ label: `S${x.globale}`, segs: [{ v: x.tonn, color: SCH_COL[x.scheda] || 'var(--accent)', light: !x.completa, tip: `Sett. ${x.globale} (scheda ${x.scheda}): ${fmt(x.tonn, 0)} kg · ${x.sedute}/${x.previsti} sedute${x.completa ? '' : ' · incompleta'}` }] })),
+      ${barChart({ bars: ws.map((x) => ({ label: `S${x.settimana}`, segs: [{ v: x.tonn, color: SCH_COL[x.scheda] || 'var(--accent)', light: !x.completa, tip: `Scheda ${x.scheda}, sett. ${x.settimana}: ${fmt(x.tonn, 0)} kg · ${x.sedute}/${x.previsti} sedute${x.completa ? '' : ' · incompleta'}` }] })),
         yFmt: (v) => (v >= 1000 ? `${fmt(v / 1000, 0)}k` : fmt(v, 0)), labelEvery: Math.ceil(ws.length / 6) })}
       <div class="chart-legend">${DATA.schede.map((x) => `<span><i style="background:${SCH_COL[x.id] || 'var(--accent)'}"></i>Scheda ${x.id}</span>`).join('')}</div></div>`;
     const gs = st.gruppiSintesi(storicoScheda);
-    const sw = (n) => st.gw(DATA.schede.find((x) => x.id === storicoScheda).settimane[n - 1]);
-    h += `<div class="chart-card">${secH('Per gruppo muscolare', schSel())}<p class="fine">${gs.first ? `Prima (S${sw(gs.first)}) e ultima (S${sw(gs.last)}) settimana completa.` : 'Nessuna settimana completa in questa scheda.'} Ogni esercizio conta nel gruppo che lavora di più.</p>
+    h += `<div class="chart-card">${secH('Per gruppo muscolare', schSel())}<p class="fine">${gs.first ? `${gs.first === gs.last ? `Una sola settimana completa (S${gs.first}).` : `Prima (S${gs.first}) e ultima (S${gs.last}) settimana completa.`}` : 'Nessuna settimana completa in questa scheda.'} Ogni esercizio conta nel gruppo che lavora di più.</p>
       ${pairBars(gs.rows.filter((r) => r.prima || r.ultima).sort((a, b) => b.ultima - a.ultima).map((r) => ({ nome: r.gruppo, prima: r.prima, ultima: r.ultima, delta: r.variazione, tipA: `${r.gruppo}, prima settimana: ${fmt(r.prima, 0)} kg`, tipB: `${r.gruppo}, ultima settimana: ${fmt(r.ultima, 0)} kg` })))}
       <div class="chart-legend"><span><i style="background:var(--muted-3)"></i>prima</span><span><i style="background:var(--accent)"></i>ultima</span></div></div>`;
     h += `<details class="more-tbl"><summary>Serie per gruppo muscolare</summary><div class="table-wrap"><table class="tbl num"><tr><th>Gruppo</th><th>Esercizi</th><th>Serie/sett.</th><th>Prima</th><th>Ultima</th><th>Var.</th></tr>
       ${gs.rows.sort((a, b) => b.serie - a.serie).map((r) => `<tr><td>${esc(r.gruppo)}</td><td>${r.esercizi}</td><td>${r.serie}</td><td>${fmt(r.prima, 0)}</td><td>${fmt(r.ultima, 0)}</td><td class="${tone(r.variazione)}">${pct(r.variazione)}</td></tr>`).join('')}</table></div></details>`;
     h += secH('Settimane') + `<div class="table-wrap"><table class="tbl num"><tr><th>Sett.</th><th>Dal</th><th>Sedute</th><th>Serie</th><th>Tonn.</th><th>Peso</th></tr>
-      ${st.sett.slice().reverse().map((x) => `<tr class="${x.completa ? '' : 'dim'}"><td>S${x.globale}</td><td>${dShort(x.dal)}</td><td>${x.sedute}/${x.previsti}</td><td>${x.serie}</td><td>${fmt(x.tonn, 0)}</td><td>${fmt(x.peso, 2)}</td></tr>`).join('')}</table></div>`;
+      ${st.sett.slice().reverse().map((x) => `<tr class="${x.completa ? '' : 'dim'}"><td>S${x.settimana}${DATA.schede.length > 1 ? ` <small>sch. ${x.scheda}</small>` : ''}</td><td>${dShort(x.dal)}</td><td>${x.sedute}/${x.previsti}</td><td>${x.serie}</td><td>${fmt(x.tonn, 0)}</td><td>${fmt(x.peso, 2)}</td></tr>`).join('')}</table></div>`;
     if (st.liberiSett.length) {
       h += secH('Allenamenti liberi') + `<p class="fine">Fuori scheda: tonnellaggio a parte, non entra nei confronti tra settimane della scheda.</p>
-        <div class="table-wrap"><table class="tbl num"><tr><th>Sett.</th><th>Dal</th><th>Sedute</th><th>Serie</th><th>Tonn.</th></tr>
-        ${st.liberiSett.slice().reverse().map((x) => `<tr><td>S${x.globale}</td><td>${dShort(x.dal)}</td><td>${x.sedute}</td><td>${x.serie}</td><td>${fmt(x.tonn, 0)}</td></tr>`).join('')}</table></div>`;
+        <div class="table-wrap"><table class="tbl num"><tr><th>Settimana dal</th><th>Sedute</th><th>Serie</th><th>Tonn.</th></tr>
+        ${st.liberiSett.slice().reverse().map((x) => `<tr><td>${dShort(x.dal)}</td><td>${x.sedute}</td><td>${x.serie}</td><td>${fmt(x.tonn, 0)}</td></tr>`).join('')}</table></div>`;
     }
   }
 
@@ -1418,6 +1437,8 @@ function renderHistory(sub = 'riepilogo') {
   bindMisura();
   if (sub === 'allenamenti') bindHistoryList();
   if (sub === 'ciclo') CY.bindCalendario(S, today, { save, route, toast });
+  // tabelle larghe: sfumatura a destra finché c'è altro da scorrere
+  $app.querySelectorAll('.table-wrap').forEach((w) => { const f = () => w.classList.toggle('more', w.scrollLeft + w.clientWidth < w.scrollWidth - 2); f(); w.addEventListener('scroll', f, { passive: true }); w.closest('details')?.addEventListener('toggle', f); });
   // riga delle schede: la scheda attiva sempre tutta visibile, sfumato a destra se c'è altro
   const nav = $app.querySelector('.stabs'), act = nav && nav.querySelector('[aria-selected="true"]');
   if (nav) {
@@ -1490,7 +1511,7 @@ function historyListHTML() {
     const fatti = rows.filter((r) => !r.skip).length;
     h += `<div class="hist-session"><div class="hs-h"><h3>${s.libero ? 'Allenamento libero' : `Giornata ${esc(s.giorno)}`} · ${dWeek(s.data)} ${new Date(s.data + 'T12:00:00').toLocaleDateString('it-IT', { month: 'short' })}${s.id === S.current ? ' · in corso' : ''}</h3>
       <button class="lk" data-copy="${s.id}">Copia</button><button class="x" data-del="${s.id}" aria-label="Elimina">✕</button></div>
-      <div class="hs-m">${s.libero ? 'Fuori scheda' : `Settimana ${s.settimana}`} · ${fatti} esercizi${du ? ` · ${du}` : ''} · ${fmt(t, 0)} kg</div>
+      <div class="hs-m">${s.libero ? 'Fuori scheda' : `Settimana ${s.settimana}`} · ${nEs(fatti)}${du ? ` · ${du}` : ''} · ${fmt(t, 0)} kg</div>
       <ul>${rows.map((r) => `<li class="${r.skip ? 'sk' : ''}"><span>${esc(r.nome)}</span><span>${esc(r.val)}</span></li>`).join('')}</ul></div>`;
   }
   if (list.length) h += `<p class="fine">Sedute registrate con l'app, dalla più recente.</p>`;
@@ -1755,7 +1776,7 @@ function applyTheme() {
 }
 
 // ---------------------------------------------------------------- router
-const edCtx = () => ({ DATA, S, $app, setTop, setTab, dShort, todayISO, schedaFor, dayName, ssLinks, toast, save: () => save(), rerender: () => route() });
+const edCtx = () => ({ DATA, S, $app, setTop, setTab, dShort, todayISO, schedaFor, dayName, ssLinks, toast, save: () => save(), rerender: () => route(), thumb: (key, title) => thumbHTML({ illustrazione: key }, title) });
 function route() {
   const [path, qs] = (location.hash.slice(1) || '/').split('?');
   const params = new URLSearchParams(qs || '');
@@ -1771,7 +1792,7 @@ function route() {
   if (parts[0] === 'esercizio') return renderExercise(parts[1], params.get('from'));
   if (parts[0] === 'storico') return renderHistory(parts[1]);
   if (parts[0] === 'schede') return renderSchedeList(edCtx());
-  if (parts[0] === 'scheda') return renderSchedaEdit(parts[1] || 'nuova', edCtx());
+  if (parts[0] === 'scheda') return renderSchedaEdit(parts[1] || 'nuova', { ...edCtx(), giorno: params.get('g') });
   return renderHome();
 }
 

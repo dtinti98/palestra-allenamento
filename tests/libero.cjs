@@ -26,7 +26,7 @@ const ok = (m) => console.log('  ✓ ' + m), ko = (m) => { bad++; console.log(' 
     const ban = await p.$eval('.switch-banner', (e) => e.innerText).catch(() => '');
     /giorno A/.test(ban) && /scartato/.test(ban) ? ok('banner su altra giornata (A senza serie: verrà scartata)') : ko('banner: ' + ban);
     await overflow('banner');
-    await p.click('#swGo'); await p.waitForTimeout(250);
+    await p.click('#start'); await p.waitForTimeout(250);
     let s = await st(); const curB = s.sessions.find((x) => x.id === s.current);
     (curB && curB.giorno === 'B' && s.sessions.length === n0 + 1) ? ok('A scartata, B iniziata') : ko(`dopo il cambio: ${s.sessions.length - n0} sessioni nuove, corrente ${curB && curB.giorno}`);
     // B con una serie fatta, poi tocco C → B salvata
@@ -35,7 +35,7 @@ const ok = (m) => console.log('  ✓ ' + m), ko = (m) => { bad++; console.log(' 
     await go('#/giorno/C');
     /salvate/.test(await p.$eval('.switch-banner', (e) => e.innerText).catch(() => '')) ? ok('banner: B ha serie fatte, verrà salvata') : ko('banner B');
     await p.click('[href="#/sessione"]'); await p.waitForTimeout(200); (await hash()) === '#/sessione' ? ok('«Torna all\'allenamento»') : ko('torna all\'allenamento');
-    await go('#/giorno/C'); await p.click('#swGo'); await p.waitForTimeout(250);
+    await go('#/giorno/C'); await p.click('#start'); await p.waitForTimeout(250);
     s = await st();
     (s.sessions.find((x) => x.giorno === 'B' && x.chiusa) && s.sessions.find((x) => x.id === s.current).giorno === 'C') ? ok('B salvata e chiusa, C iniziata') : ko('B non salvata');
     // anche il tasto «Inizia» non chiede più conferme di sistema: chiude e parte
