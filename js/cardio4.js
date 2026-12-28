@@ -84,15 +84,33 @@ const rowBack = (J) => tube([24, 188.5], [24, RAIL + 2], 3) + tube([22, RAIL + 2
 const rowMid = (J) => kit.cable(J.gripN, [182, 152]) + tube(mv(J.gripN, [0, 1], -7), mv(J.gripN, [0, 1], 7), 3.6, '#2b2f35');
 
 // ---------------- scale (stair climber) ----------------
+// scala mobile: gradini di metallo su un telaio inclinato, carter laterale, colonna con il display e corrimano ai lati
 const STEP = (i) => ({ x: 92 + i * 22, top: 178 - i * 15 });
+const SLOPE = 15 / 22, cover = (x) => 187 - SLOPE * (x - 104); // bordo alto del carter, sotto le punte dei gradini
 const stairs = () => {
-  let o = tube([84, 188.5], [208, 188.5], 3.4) + tube([196, 188.5], [196, 64], 4.4) + tube([196, 92], [150, 98], 3) + tube([150, 98], [150, 112], 3) +
-    `<rect x="186" y="54" width="22" height="13" rx="3" transform="rotate(-20 197 60)" fill="#40566a" stroke="#26333f" stroke-width="1.3"/>`;
-  for (let i = 0; i < 4; i++) { const s = STEP(i); o += box(s.x, s.top, 26, 188.5 - s.top, '#c2b39c') + line(`M${s.x + 1},${s.top + 1.6} H${s.x + 25}`, '#2b2f35', 1, 0.5); }
+  let teeth = 'M88,188.5 V178';
+  for (let i = 0; i < 5; i++) { const s = STEP(i); teeth += ` H${s.x + 22} V${s.top - 15}`; }
+  teeth += ' H206 V188.5 Z';
+  let o = `<rect x="70" y="182.5" width="142" height="7" rx="2" fill="#4b5058" stroke="#2b2f35" stroke-width="1.3"/>`; // basamento
+  o += `<path d="${teeth}" fill="#5b616a" stroke="#2b2f35" stroke-width="1.3" stroke-linejoin="round"/>`;
+  for (let i = 0; i < 5; i++) { // battistrada zigrinato e alzata più scura
+    const s = STEP(i);
+    o += line(`M${s.x + 1.5},${s.top + 1.6} H${s.x + 20.5}`, '#a9afb7', 1.4, 0.9) + line(`M${s.x + 3},${s.top + 4} H${s.x + 19}`, '#2b2f35', 0.8, 0.5);
+    o += line(`M${s.x + 22},${s.top - 13} V${s.top - 1}`, '#2b2f35', 1.6, 0.6);
+  }
+  // carter laterale con la feritoia e le viti
+  o += `<path d="M100,188.5 L100,${r1([0, cover(100)])[1]} L208,${r1([0, cover(208)])[1]} L208,188.5 Z" fill="#40566a" stroke="#26333f" stroke-width="1.4" stroke-linejoin="round"/>`;
+  o += line(`M110,${cover(110) + 6} L200,${cover(200) + 6}`, '#5d7890', 1.4, 0.9) + [130, 168].map((x) => circ([x, cover(x) + 12], 1.4, '#26333f')).join('');
+  // colonna, display e corrimano lontano
+  o += tube([200, cover(200) + 4], [194, 74], 6, '#8b9199') + `<rect x="181" y="56" width="28" height="17" rx="3" transform="rotate(-22 195 64)" fill="#2b2f35" stroke="#26333f" stroke-width="1.3"/>` +
+    `<rect x="186" y="60" width="18" height="9" rx="1.5" transform="rotate(-22 195 64)" fill="#5d7890"/>`;
+  o += rail(true);
   return o;
 };
-const stA = { hip: [112, 99], torso: 176, neck: 180, footN: [STEP(1).x + 9, STEP(1).top - SOLE], footF: [STEP(0).x + 9, STEP(0).top - SOLE], kneeN: 'front', kneeF: 'front', ftN: 90, ftF: 90, grN: [150, 98], elbowN: 'down', grF: [148, 99], elbowF: 'down' };
-const stB = { ...stA, hip: [114, 91], footN: [STEP(2).x + 9, STEP(2).top - SOLE], footF: [STEP(1).x + 9, STEP(1).top - SOLE], grN: [152, 98], grF: [150, 99] };
+// corrimano: dalla colonna verso dietro all'altezza del bacino, poi giù fino al carter
+const rail = (far) => { const c = far ? '#4b5058' : '#a9afb7', w = far ? 3 : 3.4, dy = far ? -1.5 : 0; return tube([193, 86 + dy], [158, 96 + dy], w, c) + tube([158, 96 + dy], [146, 99 + dy], w, c) + tube([146, 99 + dy], [146, cover(146) + 2], w, c); };
+const stA = { hip: [112, 99], torso: 176, neck: 180, footN: [STEP(1).x + 9, STEP(1).top - SOLE], footF: [STEP(0).x + 9, STEP(0).top - SOLE], kneeN: 'front', kneeF: 'front', ftN: 90, ftF: 90, grN: [152, 97], elbowN: 'down', grF: [150, 96], elbowF: 'down' };
+const stB = { ...stA, hip: [114, 91], footN: [STEP(2).x + 9, STEP(2).top - SOLE], footF: [STEP(1).x + 9, STEP(1).top - SOLE] };
 
 // ---------------- salto della corda (di fronte) ----------------
 const ropeAt = (t) => {
@@ -114,7 +132,7 @@ export const D4_CARDIO = {
   stationary_bike: cyc(bikeAt, 0.5, { back: bike, front: (J, t) => crank(t, false), arr: [(a) => { const c = BIKE_C; return [0, 0.55, 1.1, 1.65, 2.2].map((k) => { const g = -Math.PI / 2 + k; return [c[0] + 24 * Math.cos(g), c[1] + 24 * Math.sin(g)]; }); }] }),
   elliptical: cyc(ellAt, 0.5, { back: ellBack, mid: ellMid, front: ellFront, arr: [['ankleN', 0, 24, 0.02, 0.45]] }),
   rowing_machine: { A: rowA, B: rowB, back: rowBack, mid: rowMid, arr: [['hip', 0, 20, 0.05, 0.95]] },
-  stair_climber: { A: stA, B: stB, back: stairs, arr: [(a, b) => [[a.ankleN[0] + 22, a.ankleN[1] - 2], [b.ankleN[0] + 18, (a.ankleN[1] + b.ankleN[1]) / 2 - 2], [b.ankleN[0] + 22, b.ankleN[1] - 2]]] },
+  stair_climber: { A: stA, B: stB, back: stairs, front: () => rail(false), arr: [(a, b) => [[a.ankleN[0] + 22, a.ankleN[1] - 2], [b.ankleN[0] + 18, (a.ankleN[1] + b.ankleN[1]) / 2 - 2], [b.ankleN[0] + 22, b.ankleN[1] - 2]]] },
   jump_rope: { view: 'front', ...cyc(ropeAt, 0.5), back: (J, t) => (inFront(t) ? '' : ropePath(J, t)), front: (J, t) => (inFront(t) ? ropePath(J, t) : '') + handles(J),
     arr: [(a) => [[a.hipJR[0] - 40, 150], [a.hipJR[0] - 40, 138], [a.hipJR[0] - 40, 126]]] },
 };
