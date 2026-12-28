@@ -813,3 +813,17 @@ ul.tips { list-style: none; padding: 0; }
 .mis-grid .minp input { width: 52px; }
 @media (max-width: 350px) { .mis-grid { column-gap: 14px; } .mis-grid .mrow { font-size: 14px; gap: 4px; } .mis-grid .minp input { width: 44px; } .mis-grid .minp { gap: 3px; } }
 @media (max-width: 350px) { .tbl.dall th, .tbl.dall td { padding-left: 3px; padding-right: 3px; } .tbl.dall th:first-child, .tbl.dall td:first-child { padding-left: 0; } .tbl.dall th:last-child, .tbl.dall td:last-child { padding-right: 0; } }
+
+/* cardio: minuti e intensità al posto di carico e ripetizioni */
+.sets-hd.cardio, .set.cardio { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.35fr) 54px; }
+.int-segs { display: flex; height: 44px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.int-segs button { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--muted); font: 600 13px var(--sans); }
+.int-segs button + button { border-left: 1px solid var(--line); }
+.int-segs button[aria-checked="true"] { background: var(--text); color: var(--bg); }
+.int-txt { font: 600 16px var(--sans); color: var(--text); }
+.set.todo .int-txt { color: var(--muted-3); }
+.cardio-k { margin-top: 8px; }
+@media (max-width: 350px) {
+  .sets-hd.cardio, .set.cardio { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1.5fr) 46px; }
+  .int-segs button { font-size: 12px; }
+}

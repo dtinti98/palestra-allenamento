@@ -636,6 +636,10 @@ export function lerp4(A, B, t) {
   }
   return o;
 }
+// posa al tempo t: i movimenti ciclici (cardio) hanno una funzione d.at(t) con t da 0 a 1 = un ciclo intero,
+// gli altri vanno da A (t = 0) a B (t = 1)
+export const pose4 = (d, t) => (d.at ? d.at(((t % 1) + 1) % 1) : lerp4(d.A, d.B, t));
+const tArrivo = (d) => (d.at ? d.tB ?? 0.5 : 1);
 const jointsOf = (d, P, B) => (d.view === 'front' || d.view === 'back' ? joints4F(P, B.sex) : joints4(P));
 
 // chi sta appeso o solleva sopra la testa non entra nel riquadro: si rimpicciolisce tenendo fermo il pavimento
@@ -643,7 +647,7 @@ const zoomT = (d) => `translate(${r2(120 * (1 - d.zoom))},${r2((d.floor ?? 190) 
 
 // d = disegno (posa e attrezzi) di un esercizio, con i muscoli presi dalla libreria
 export function poseSVG4(ex, t, sex) {
-  const d = { ...ex.d4, primary: ex.primary, secondary: ex.secondary }, B = BODY[sex === 'f' ? 'f' : 'm'], P = lerp4(d.A, d.B, t);
+  const d = { ...ex.d4, primary: ex.primary, secondary: ex.secondary }, B = BODY[sex === 'f' ? 'f' : 'm'], P = pose4(d, t);
   const J = jointsOf(d, P, B), fl = d.floor ?? 190;
   const fig = d.view === 'front' || d.view === 'back' ? drawFront4(P, d, B.sex, d.view === 'back') : drawSide4(P, d, B);
   const feet = (d.view ? ['R', 'L'] : ['N', 'F']).map((s) => J['ankle' + s]).filter((a) => fl - a[1] < 10);
@@ -657,9 +661,9 @@ export function poseSVG4(ex, t, sex) {
 function arrows(ex, sex) {
   const d = ex.d4, B = BODY[sex === 'f' ? 'f' : 'm'];
   const svg = (d.arr || []).map((a) => {
-    if (typeof a === 'function') return arrow(a(jointsOf(d, d.A, B), jointsOf(d, d.B, B)));
-    const [k, dx, dy, t0 = 0.12, t1 = 0.95] = a;
-    return arrow([0, 0.25, 0.5, 0.75, 1].map((u) => { const p = jointsOf(d, lerp4(d.A, d.B, lerp(t0, t1, u)), B)[k]; return [p[0] + dx, p[1] + dy]; }));
+    if (typeof a === 'function') return arrow(a(jointsOf(d, pose4(d, 0), B), jointsOf(d, pose4(d, tArrivo(d)), B)));
+    const [k, dx, dy, t0 = 0.12, t1 = 0.95] = a, tb = tArrivo(d);
+    return arrow([0, 0.25, 0.5, 0.75, 1].map((u) => { const p = jointsOf(d, pose4(d, lerp(t0, t1, u) * tb), B)[k]; return [p[0] + dx, p[1] + dy]; }));
   }).join('');
   return d.zoom ? `<g transform="${zoomT(d)}">${svg}</g>` : svg;
 }
@@ -672,7 +676,7 @@ export function figureSVG4(ex, t = 1, opts = {}) {
 }
 // partenza e arrivo affiancati, con le frecce del movimento
 export function pairSVG4(ex, opts = {}) {
-  const A = poseSVG4(ex, 0, opts.sex), B = poseSVG4(ex, 1, opts.sex);
+  const A = poseSVG4(ex, 0, opts.sex), B = poseSVG4(ex, tArrivo(ex.d4), opts.sex);
   const badge = (x, n, txt) => `<g font-family="'Public Sans',system-ui,sans-serif" fill="${C4.ink}"><circle cx="${x}" cy="14" r="8" fill="${C4.bg}" stroke="${C4.ink}" stroke-width="1.2"/><text x="${x}" y="17.6" text-anchor="middle" font-size="10" font-weight="700">${n}</text><text x="${x + 13}" y="17.6" font-size="10.5" font-weight="600">${txt}</text></g>`;
   return `<svg viewBox="0 0 480 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${opts.label || ex.title || ''}"><rect width="480" height="200" fill="${C4.bg}"/>` +
     `<g>${A.svg}${arrows(ex, opts.sex)}</g><line x1="240" y1="30" x2="240" y2="180" stroke="#e4dccf" stroke-width="1"/><g transform="translate(240,0)">${B.svg}</g>` +

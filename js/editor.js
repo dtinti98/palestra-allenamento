@@ -3,6 +3,7 @@
 // gli esercizi che restano conservano il loro storico dei carichi.
 import { LIB, MUSCLES } from './exercises.js';
 import { ICO_LINK } from './icons.js';
+import { INTENSITA, INTENSITA_LABEL } from './exercises_cardio.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LETTERS = 'ABCDEFGHIJ'.split('');
@@ -15,7 +16,7 @@ export const ATTREZZI_LABEL = Object.fromEntries(ATTREZZI);
 const RECUPERI = ['30″', '45″', '60″', '75″', '90″', '2′', '2′30″', '3′', '4′'];
 export const TIPI_CARICO = [
   ['barbell', 'Bilanciere'], ['machine', 'Macchina o cavi'], ['sum', 'Due manubri (somma)'], ['single', 'Un manubrio'], ['arm', 'Manubrio per braccio (×2)'],
-  ['plate', 'Disco'], ['bw', 'Corpo libero + zavorra'], ['free', 'Altro'],
+  ['plate', 'Disco'], ['bw', 'Corpo libero + zavorra'], ['free', 'Altro'], ['cardio', 'Cardio (minuti e intensità)'],
 ];
 // gruppo muscolare per i grafici dello Storico, dal muscolo principale
 const GRUPPO = {
@@ -27,6 +28,7 @@ const clean = (s) => String(s || '').replace(/\s+-\s+|\s+\/\s+/g, ' ').trim();
 
 export function guessLoad(title) {
   const t = title.toLowerCase();
+  if (/tapis|\bcorsa\b|cyclette|ellittic|vogator|salto della corda|cardio|spinning|stepper|stair|\bbike\b|camminata(?! del contadino)/.test(t)) return 'cardio';
   if (/zavorr|trazion|dip\b|parallele/.test(t)) return 'bw';
   if (/un manubrio|manubrio su panca|singol/.test(t)) return 'single';
   if (/manubri/.test(t)) return 'sum';
@@ -37,8 +39,8 @@ export function guessLoad(title) {
 
 // catalogo per la scelta: movimenti disegnati + esercizi creati sul telefono
 export function catalog(S) {
-  const out = Object.entries(LIB).map(([k, L]) => ({ key: k, title: L.title, primary: L.primary, secondary: L.secondary, custom: false }));
-  for (const [k, c] of Object.entries(S.customEx || {})) if (!LIB[k]) out.push({ key: k, title: c.title, primary: c.primary, secondary: c.secondary || [], custom: true });
+  const out = Object.entries(LIB).map(([k, L]) => ({ key: k, title: L.title, primary: L.primary, secondary: L.secondary, custom: false, cardio: !!L.cardio }));
+  for (const [k, c] of Object.entries(S.customEx || {})) if (!LIB[k]) out.push({ key: k, title: c.title, primary: c.primary, secondary: c.secondary || [], custom: true, cardio: !!c.cardio });
   return out.sort((a, b) => a.title.localeCompare(b.title, 'it'));
 }
 const catItem = (S, key) => catalog(S).find((c) => c.key === key);
@@ -57,7 +59,8 @@ function toDraft(sch, S, dayName, ssLinks) {
       const links = ssLinks(sch.id, g, exs);
       return {
         g, nome: dayName(sch, g), attrezzatura: [...((sch.attrezzatura || {})[g] || [])],
-        esercizi: exs.map((e) => ({ id: e.id, nome: e.nome, key: e.illustrazione, serie: e.serie, reps: rangeTxt(e), recupero: e.recupero || '', tipoCarico: e.tipoCarico || 'machine', ss: links.has(e.id) })),
+        esercizi: exs.map((e) => ({ id: e.id, nome: e.nome, key: e.illustrazione, serie: e.serie, reps: rangeTxt(e), recupero: e.recupero || '', tipoCarico: e.tipoCarico || 'machine', ss: links.has(e.id),
+          ...(e.tipoCarico === 'cardio' ? { minuti: e.minuti ?? '', intensita: e.intensita || 'media' } : {}) })),
       };
     }),
   };
@@ -85,9 +88,21 @@ function fromDraft(d, old, S) {
   let n = 0;
   for (const day of d.giorni) {
     for (const x of day.esercizi) {
-      const pr = parseReps(x.reps) || { range: [10, 10], reps: 10 };
       const cat = catItem(S, x.key);
       const prev = oldEx.get(x.id);
+      if (x.tipoCarico === 'cardio') {
+        // cardio: un blocco con minuti e intensità, niente serie, ripetizioni, recupero e carico
+        const min = parseFloat(String(x.minuti ?? '').replace(',', '.'));
+        esercizi.push({
+          ...(prev || { storico: [], riferimento: null, note: '' }),
+          id: x.id || `u${Date.now().toString(36)}${n++}`, giorno: day.g, nome: String(x.nome || '').replace(/\s+/g, ' ').trim() || (cat ? cat.title : 'Cardio'),
+          illustrazione: x.key, serie: 1, reps: null, range: null, max: false, recupero: null, tipoCarico: 'cardio',
+          minuti: Number.isFinite(min) && min > 0 ? Math.round(min * 10) / 10 : null, intensita: INTENSITA_LABEL[x.intensita] ? x.intensita : 'media',
+          gruppo: null, caricoIniziale: null, note: prev ? prev.note || '' : String(x.note || '').trim(),
+        });
+        continue;
+      }
+      const pr = parseReps(x.reps) || { range: [10, 10], reps: 10 };
       esercizi.push({
         ...(prev || { storico: [], riferimento: null, note: '' }),
         id: x.id || `u${Date.now().toString(36)}${n++}`, giorno: day.g, nome: String(x.nome || '').replace(/\s+/g, ' ').trim() || (cat ? cat.title : 'Esercizio'),
@@ -227,6 +242,8 @@ export function renderSchedaEdit(id, ctx0) {
     <label>Inizio (lunedì)<input type="date" id="sIni" value="${d.inizio}"></label>
     <label>Settimane<input type="number" id="sSet" min="1" max="26" inputmode="numeric" value="${d.settimane}"></label></div>`;
   const loadLbl = (v) => ((TIPI_CARICO.find(([k]) => k === v) || [])[1] || '').toLowerCase();
+  const rowSub = (x) => (x.tipoCarico === 'cardio' ? `Cardio · ${x.minuti ? `${x.minuti} min` : 'minuti liberi'} · intensità ${(INTENSITA_LABEL[x.intensita] || 'media').toLowerCase()}`
+    : `${x.serie} × ${String(x.reps).replace('-', '–')}${x.recupero ? ` · ${x.recupero}` : ''} · ${loadLbl(x.tipoCarico)}`);
   d.giorni.forEach((day, gi) => {
     h += `<div class="sec-h ed-sec" data-day="${gi}"><h3>Giornata ${day.g}</h3>${d.giorni.length > 1 ? `<div class="r"><button class="lk" data-delday="${gi}">Elimina giornata</button></div>` : ''}</div>
       <div class="ed-day"><label class="ed-name"><span class="cap">Nome</span><input data-dname="${gi}" value="${esc(day.nome)}" maxlength="40"></label>
@@ -239,16 +256,19 @@ export function renderSchedaEdit(id, ctx0) {
       const inPrev = xi > 0 && day.esercizi[xi - 1].ss;
       if (x.ss && !inPrev) h += `<div class="ss-grp">`;
       h += `<details class="ed-ex" data-g="${gi}" data-x="${xi}"${openEx.has(x) ? ' open' : ''}>
-        <summary><span class="n">${xi + 1}</span><span class="grow"><b>${esc(x.nome)}</b><small>${x.serie} × ${esc(String(x.reps).replace('-', '–'))}${x.recupero ? ` · ${esc(x.recupero)}` : ''} · ${esc(loadLbl(x.tipoCarico))}</small></span><span class="hd" aria-hidden="true">⋮⋮</span></summary>
+        <summary><span class="n">${xi + 1}</span><span class="grow"><b>${esc(x.nome)}</b><small>${esc(rowSub(x))}</small></span><span class="hd" aria-hidden="true">⋮⋮</span></summary>
         <div class="ed-body"><div class="row"><input class="ed-nome grow" data-f="nome" value="${esc(x.nome)}" aria-label="Nome dell'esercizio">
           <button class="ic" data-a="up" aria-label="Sposta su" ${xi === 0 ? 'disabled' : ''}>↑</button><button class="ic" data-a="down" aria-label="Sposta giù" ${xi === day.esercizi.length - 1 ? 'disabled' : ''}>↓</button><button class="ic" data-a="del" aria-label="Togli">✕</button></div>
         <div class="muted small">${cat ? esc(cat.primary.map((m) => MUSCLES[m]).join(', ')) + (cat.custom ? ' · creato da te' : '') : ''}</div>
-        <div class="ed-grid">
+        ${x.tipoCarico === 'cardio' ? `<div class="ed-grid">
+          <label>Minuti<input type="number" min="1" max="300" inputmode="numeric" data-f="minuti" value="${esc(x.minuti ?? '')}" placeholder="20"></label>
+          <label>Intensità<select data-f="intensita">${INTENSITA.map(([v, l]) => `<option value="${v}" ${v === x.intensita ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        </div>` : `<div class="ed-grid">
           <label>Serie<input type="number" min="1" max="10" inputmode="numeric" data-f="serie" value="${x.serie}"></label>
           <label>Ripetizioni<input data-f="reps" value="${esc(x.reps)}" placeholder="8-10" inputmode="text"></label>
           <label>Recupero<select data-f="recupero"><option value="">—</option>${[...new Set([...RECUPERI, x.recupero].filter(Boolean))].map((r) => `<option ${r === x.recupero ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-          <label>Carico<select data-f="tipoCarico">${TIPI_CARICO.map(([v, l]) => `<option value="${v}" ${v === x.tipoCarico ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-        </div></div></details>`;
+          <label>Carico<select data-f="tipoCarico">${TIPI_CARICO.filter(([v]) => v !== 'cardio').map(([v, l]) => `<option value="${v}" ${v === x.tipoCarico ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        </div>`}</div></details>`;
       if (inPrev && !x.ss) h += `</div>`;
       if (xi < day.esercizi.length - 1) h += `<button class="ss-link${x.ss ? ' on' : ''}" data-ss="${gi}:${xi}" aria-pressed="${x.ss}">${x.ss ? ICO_LINK + 'In superserie · tocca per separare' : '+ Superserie con il successivo'}</button>`;
     });
@@ -288,7 +308,7 @@ export function renderSchedaEdit(id, ctx0) {
         const f = i.dataset.f; x[f] = f === 'serie' ? num(i.value, 1, 10, x.serie) : i.value;
         const sm = row.querySelector('summary small'), nb = row.querySelector('summary b');
         if (nb) nb.textContent = x.nome;
-        if (sm) sm.textContent = `${x.serie} × ${String(x.reps).replace('-', '–')}${x.recupero ? ` · ${x.recupero}` : ''} · ${loadLbl(x.tipoCarico)}`;
+        if (sm) sm.textContent = rowSub(x);
       };
     });
     row.querySelectorAll('[data-a]').forEach((b) => {
@@ -311,7 +331,7 @@ export function renderSchedaEdit(id, ctx0) {
   if (ad) ad.onclick = () => { const g = LETTERS.find((l) => !d.giorni.some((x) => x.g === l)); d.giorni.push({ g, nome: `Giorno ${g}`, esercizi: [], attrezzatura: [] }); renderSchedaEdit(id, ctx); };
   document.getElementById('sSave').onclick = () => {
     if (!d.giorni.some((x) => x.esercizi.length)) { toast('Aggiungi almeno un esercizio'); return; }
-    const bad = d.giorni.flatMap((x) => x.esercizi).find((x) => !parseReps(x.reps));
+    const bad = d.giorni.flatMap((x) => x.esercizi).find((x) => x.tipoCarico !== 'cardio' && !parseReps(x.reps));
     if (bad) { toast(`Ripetizioni non valide per ${bad.nome}: scrivi ad esempio 10 o 8-10`); return; }
     if (draftOld && mondayOf(d.inizio) !== draftOld.inizio && (draftOld.esercizi.some((e) => e.storico.length) || (S.sessions || []).some((s) => s.scheda === draftOld.id))
       && !confirm('Cambiando la data di inizio, le settimane già registrate si spostano con la nuova data. Continuare?')) return;
@@ -369,9 +389,11 @@ function renderPicker(ctx) {
       if (!nome) { toast('Scrivi il nome dell\'esercizio'); return; }
       if (!pri.length) { toast('Scegli almeno un muscolo principale'); return; }
       const key = 'c_' + nome.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') + '_' + Date.now().toString(36).slice(-4);
-      S.customEx = { ...(S.customEx || {}), [key]: { title: nome, primary: pri, secondary: sec } };
+      const tipo = document.getElementById('cLoad').value;
+      S.customEx = { ...(S.customEx || {}), [key]: { title: nome, primary: pri, secondary: sec, ...(tipo === 'cardio' ? { cardio: true } : {}) } };
       ctx.save();
-      day.esercizi.push({ id: null, nome, key, serie: 3, reps: '8-10', recupero: '90″', tipoCarico: document.getElementById('cLoad').value, ss: false }); openEx.add(day.esercizi[day.esercizi.length - 1]);
+      day.esercizi.push(tipo === 'cardio' ? { id: null, nome, key, serie: 1, reps: '', recupero: '', tipoCarico: 'cardio', minuti: 20, intensita: 'media', ss: false }
+        : { id: null, nome, key, serie: 3, reps: '8-10', recupero: '90″', tipoCarico: tipo, ss: false }); openEx.add(day.esercizi[day.esercizi.length - 1]);
       picker = null; goTo = { gi, xi: day.esercizi.length - 1 }; toast(`«${nome}» creato e aggiunto`); ctx.rerender();
     };
     return;
@@ -392,7 +414,8 @@ function renderPicker(ctx) {
   document.getElementById('pList').onclick = (ev) => {
     const b = ev.target.closest('[data-k]'); if (!b) return;
     const c = list.find((x) => x.key === b.dataset.k);
-    day.esercizi.push({ id: null, nome: c.title, key: c.key, serie: 3, reps: '8-10', recupero: '90″', tipoCarico: guessLoad(c.title), ss: false }); openEx.add(day.esercizi[day.esercizi.length - 1]);
+    day.esercizi.push(c.cardio ? { id: null, nome: c.title, key: c.key, serie: 1, reps: '', recupero: '', tipoCarico: 'cardio', minuti: 20, intensita: 'media', ss: false }
+      : { id: null, nome: c.title, key: c.key, serie: 3, reps: '8-10', recupero: '90″', tipoCarico: guessLoad(c.title), ss: false }); openEx.add(day.esercizi[day.esercizi.length - 1]);
     picker = null; goTo = { gi, xi: day.esercizi.length - 1 }; toast(`${c.title} aggiunto alla giornata ${day.g}`); ctx.rerender();
   };
 }

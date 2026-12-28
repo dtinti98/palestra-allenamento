@@ -71,18 +71,29 @@ La lettera della giornata (A, B, C…) non si scrive: la dà la posizione nella 
 | `esercizio` | sì | **id del catalogo** (tabella sotto), es. `"bb_bench"` | — |
 | `nome` | no | nome da mostrare, se diverso da quello del catalogo | nome del catalogo |
 | `serie` | no | intero da 1 a 10 | 3 |
-| `ripetizioni` | sì | numero (`10`, `"10"`), intervallo (`"8-10"`) o `"max"` (serie a cedimento: l'app registra le ripetizioni fatte) | — |
+| `ripetizioni` | sì (non per il cardio) | numero (`10`, `"10"`), intervallo (`"8-10"`) o `"max"` (serie a cedimento: l'app registra le ripetizioni fatte) | — |
 | `recupero` | no | **secondi** (`90`, `150`); accettati anche `"2:30"`, `"90s"`, `"2'"` | nessun recupero |
 | `tipoCarico` | no | come si legge il carico (sotto) | dedotto dal nome |
 | `kg` | no | carico iniziale proposto alla prima seduta (es. `22.5`) | — |
 | `superserie` | no | etichetta (`"S1"`, `"A"`…): esercizi **consecutivi** con la stessa etichetta sono in superserie | da solo |
 | `note` | no | indicazione tecnica (tempo, pausa, cedimento…) | — |
+| `minuti` | solo cardio | durata prevista in minuti (es. `20`) | a tempo libero |
+| `intensita` | solo cardio | `"bassa"`, `"media"` o `"alta"` | `"media"` |
 | `muscoli` | solo se `esercizio` non è nel catalogo | `{ "primari": [...], "secondari": [...] }` | — |
 
 Il recupero si scrive in secondi e l'app lo mostra nella sua notazione: 90 → 90″, 120 → 2′, 150 → 2′30″.
 
 **Tipi di carico** (`tipoCarico`): `barbell` bilanciere · `machine` macchina o cavi · `sum` due manubri (si scrive la somma) ·
-`single` un manubrio · `arm` manubrio per braccio (scrivi un manubrio, nel tonnellaggio conta doppio) · `plate` disco · `bw` corpo libero + zavorra (kg = zavorra) · `free` altro.
+`single` un manubrio · `arm` manubrio per braccio (scrivi un manubrio, nel tonnellaggio conta doppio) · `plate` disco · `bw` corpo libero + zavorra (kg = zavorra) · `free` altro ·
+`cardio` minuti e intensità.
+
+**Cardio**: gli esercizi cardio del catalogo (tapis roulant, cyclette, ellittica, vogatore, scale, corda) non hanno
+serie, ripetizioni, recupero e kg: si scrivono `minuti` e `intensita`. Un cardio non in catalogo si crea come sopra con
+`"tipoCarico": "cardio"`.
+
+```json
+{ "esercizio": "treadmill_incline_walk", "minuti": 20, "intensita": "media" }
+```
 
 **Esercizio non in catalogo**: si usa un id nuovo in minuscolo con trattini bassi, più `nome` e `muscoli`.
 L'app lo crea tra gli esercizi tuoi (senza disegno, con la mappa dei muscoli). Muscoli validi:
@@ -117,6 +128,14 @@ Aggiornato al catalogo in `js/exercises.js` + `js/exercises_extra.js`. Un id che
 
 | id | Esercizio | Muscoli principali |
 |---|---|---|
+| `treadmill_walk` | Camminata sul tapis roulant (cardio) | Glutei, Polpacci |
+| `treadmill_incline_walk` | Camminata in salita sul tapis roulant (cardio) | Glutei, Femorali, Polpacci |
+| `treadmill_run` | Corsa sul tapis roulant (cardio) | Quadricipiti, Polpacci |
+| `stationary_bike` | Cyclette (cardio) | Quadricipiti |
+| `elliptical` | Ellittica (cardio) | Quadricipiti, Glutei |
+| `rowing_machine` | Vogatore (cardio) | Dorsali, Quadricipiti |
+| `stair_climber` | Scale, stair climber (cardio) | Glutei, Quadricipiti |
+| `jump_rope` | Salto della corda (cardio) | Polpacci |
 | `ab_wheel` | Ab wheel / rollout | Addome |
 | `abductor_machine` | Abduzioni al macchinario | Abduttori (gluteo medio) |
 | `db_lunge` | Affondi con manubri | Quadricipiti, Glutei |
