@@ -60,4 +60,5 @@ node tests/calcoli-offline.cjs # calcoli dopo una settimana registrata nell'app 
 node tests/scheda-import.cjs # formato delle schede da importare (non serve il server)
 node tests/corpo.cjs           # corpo da toccare in Esercizi
 node tests/casi-limite.cjs     # export con sole misure, import, promemoria, 320 px scuro
+node tests/cardio.cjs          # esercizi cardio: minuti e intensità in scheda, seduta, libero, export e import
 ```

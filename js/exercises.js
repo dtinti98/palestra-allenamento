@@ -3,6 +3,8 @@
 import { prop, COL } from './figure.js';
 import { LIB_EXTRA } from './exercises_extra.js';
 import { D4 } from './exercises4.js';
+import { LIB_CARDIO } from './exercises_cardio.js';
+import { D4_CARDIO } from './cardio4.js';
 
 export const MUSCLES = {
   petto: 'Petto', dorso: 'Dorsali', trapezi: 'Trapezi', lombari: 'Lombari',
@@ -317,6 +319,6 @@ export const LIB = {
 };
 
 // esercizi aggiunti dal catalogo (js/exercises_extra.js)
-Object.assign(LIB, LIB_EXTRA);
+Object.assign(LIB, LIB_EXTRA, LIB_CARDIO);
 // disegni stile 4 (manichino anatomico, uomo e donna)
-for (const k in D4) if (LIB[k]) LIB[k].d4 = D4[k];
+for (const [k, d] of Object.entries({ ...D4, ...D4_CARDIO })) if (LIB[k]) LIB[k].d4 = d;

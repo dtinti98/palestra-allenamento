@@ -8,7 +8,9 @@
 
 export const FORMATO = 'palestra-scheda';
 export const VERSIONE = 1;
-export const TIPI_CARICO_VALIDI = ['barbell', 'machine', 'sum', 'single', 'arm', 'plate', 'bw', 'free'];
+export const TIPI_CARICO_VALIDI = ['barbell', 'machine', 'sum', 'single', 'arm', 'plate', 'bw', 'free', 'cardio'];
+// cardio: al posto di serie e ripetizioni si danno minuti e intensità
+const INTENSITA = { bassa: 'bassa', leggera: 'bassa', media: 'media', moderata: 'media', alta: 'alta', intensa: 'alta' };
 const LETTERS = 'ABCDEFGHIJ'.split('');
 // attrezzatura da portare: stesse chiavi di ATTREZZI in js/editor.js (sovrascrivibili con opts.attrezzi)
 export const ATTREZZI_NOTI = [['cintura', 'Cintura'], ['fasce', 'Fasce'], ['straps', 'Straps'], ['cintura_zavorra', 'Cintura zavorra'], ['ginocchiere', 'Ginocchiere'],
@@ -134,6 +136,25 @@ export function parseSchedaJSON(input, opts = {}) {
         nuoviEsercizi[key] = { title, primary: [...new Set(pri)], secondary: [...new Set(sec)].filter((m) => !pri.includes(m)) };
         avvisi.push(`«${title}» non è nel catalogo: verrà creato come esercizio tuo (senza disegno, con la mappa dei muscoli).`);
       } else if (x.muscoli) avvisi.push(`${at}: "muscoli" ignorato, «${title}» è già nel catalogo.`);
+
+      const isCardio = x.tipoCarico === 'cardio' || !!(lib[key] && lib[key].cardio) || !!(customEx[key] && customEx[key].cardio) || (x.tipoCarico == null && x.ripetizioni === undefined && (x.minuti !== undefined || guess(title) === 'cardio'));
+      if (isCardio) {
+        if (nuoviEsercizi[key] && !lib[key]) nuoviEsercizi[key].cardio = true;
+        let minuti = null;
+        if (x.minuti !== undefined && x.minuti !== null && x.minuti !== '') {
+          const m = typeof x.minuti === 'number' ? x.minuti : parseFloat(String(x.minuti).replace(',', '.'));
+          if (Number.isFinite(m) && m > 0 && m <= 300) minuti = Math.round(m * 10) / 10;
+          else errori.push(`${at} (${title}): "minuti" deve essere un numero da 1 a 300.`);
+        }
+        let intensita = 'media';
+        if (x.intensita !== undefined && x.intensita !== null && x.intensita !== '') {
+          intensita = INTENSITA[norm(x.intensita)];
+          if (!intensita) { errori.push(`${at} (${title}): "intensita" deve essere "bassa", "media" o "alta".`); intensita = 'media'; }
+        }
+        if (x.ripetizioni !== undefined || x.kg !== undefined) avvisi.push(`${at}: «${title}» è cardio, "ripetizioni" e "kg" ignorati.`);
+        labels.push(null);
+        return { id: null, nome: txt(x.nome).slice(0, 60) || title, key, serie: 1, reps: '', recupero: '', tipoCarico: 'cardio', minuti: minuti ?? '', intensita, ss: false, kg: null, note: txt(x.note).slice(0, 300) };
+      }
 
       const serie = x.serie === undefined ? 3 : x.serie;
       if (!Number.isInteger(serie) || serie < 1 || serie > 10) errori.push(`${at} (${title}): "serie" deve essere un intero da 1 a 10.`);

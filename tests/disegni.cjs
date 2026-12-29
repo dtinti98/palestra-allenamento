@@ -3,7 +3,7 @@
 const path = require('path');
 const js = (f) => import('file://' + path.join(__dirname, '../js', f));
 (async () => {
-  const { LIB, MUSCLES } = await js('exercises.js'), { bodyMapSVG } = await js('bodymap.js'), { figureSVG4, pairSVG4, joints4, lerp4 } = await js('figure4.js');
+  const { LIB, MUSCLES } = await js('exercises.js'), { bodyMapSVG } = await js('bodymap.js'), { figureSVG4, pairSVG4, joints4, pose4 } = await js('figure4.js');
   const issues = [], bad = (m) => { issues.push(m); console.log('  ✗', m); };
   for (const [k, L] of Object.entries(LIB)) {
     if (!L.d4) { bad(`${k}: manca il disegno in exercises4.js`); continue; }
@@ -11,7 +11,7 @@ const js = (f) => import('file://' + path.join(__dirname, '../js', f));
     if (L.d4.view) continue;
     let prev;
     for (let i = 0; i <= 50; i++) {
-      const J = joints4(lerp4(L.d4.A, L.d4.B, i / 50));
+      const J = joints4(pose4(L.d4, i / 50));
       for (const j in J) if (Array.isArray(J[j]) && prev && Math.hypot(J[j][0] - prev[j][0], J[j][1] - prev[j][1]) > 6) bad(`${k}: ${j} salta a ${i * 2}%`);
       for (const j of ['ankleN', 'ankleF', 'toeN', 'toeF']) if (J[j][1] > 192) bad(`${k}: ${j} sotto il pavimento`);
       prev = J;
