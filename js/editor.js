@@ -59,7 +59,7 @@ function toDraft(sch, S, dayName, ssLinks) {
       const links = ssLinks(sch.id, g, exs);
       return {
         g, nome: dayName(sch, g), attrezzatura: [...((sch.attrezzatura || {})[g] || [])],
-        esercizi: exs.map((e) => ({ id: e.id, nome: e.nome, key: e.illustrazione, serie: e.serie, reps: rangeTxt(e), recupero: e.recupero || '', tipoCarico: e.tipoCarico || 'machine', ss: links.has(e.id),
+        esercizi: exs.map((e) => ({ id: e.id, nome: e.nome, key: e.illustrazione, serie: e.serie, serieSett: Array.isArray(e.serieSettimane) && e.serieSettimane.length > 1 ? [...e.serieSettimane] : null, reps: rangeTxt(e), recupero: e.recupero || '', tipoCarico: e.tipoCarico || 'machine', ss: links.has(e.id),
           ...(e.tipoCarico === 'cardio' ? { minuti: e.minuti ?? '', intensita: e.intensita || 'media' } : {}) })),
       };
     }),
@@ -107,6 +107,8 @@ function fromDraft(d, old, S) {
         ...(prev || { storico: [], riferimento: null, note: '' }),
         id: x.id || `u${Date.now().toString(36)}${n++}`, giorno: day.g, nome: String(x.nome || '').replace(/\s+/g, ' ').trim() || (cat ? cat.title : 'Esercizio'),
         illustrazione: x.key, serie: Math.max(1, Math.min(10, +x.serie || 3)),
+        // serie diverse per settimana (W1, W2…): la prima vale anche come «serie»
+        serieSettimane: Array.isArray(x.serieSett) && x.serieSett.length > 1 ? x.serieSett.slice(0, 26).map((v) => Math.max(1, Math.min(10, +v || 1))) : null,
         // ripetizioni di riferimento del diario: si tengono se il range non cambia
         reps: pr.max ? null : prev && prev.range && pr.range.join() === prev.range.join() ? prev.reps : pr.reps, range: pr.range, max: !!pr.max,
         recupero: x.recupero || null, tipoCarico: x.tipoCarico || 'machine',
@@ -243,7 +245,7 @@ export function renderSchedaEdit(id, ctx0) {
     <label>Settimane<input type="number" id="sSet" min="1" max="26" inputmode="numeric" value="${d.settimane}"></label></div>`;
   const loadLbl = (v) => ((TIPI_CARICO.find(([k]) => k === v) || [])[1] || '').toLowerCase();
   const rowSub = (x) => (x.tipoCarico === 'cardio' ? `Cardio · ${x.minuti ? `${x.minuti} min` : 'minuti liberi'} · intensità ${(INTENSITA_LABEL[x.intensita] || 'media').toLowerCase()}`
-    : `${x.serie} × ${String(x.reps).replace('-', '–')}${x.recupero ? ` · ${x.recupero}` : ''} · ${loadLbl(x.tipoCarico)}`);
+    : `${x.serieSett && x.serieSett.length > 1 ? x.serieSett.join('·') : x.serie} × ${String(x.reps).replace('-', '–')}${x.recupero ? ` · ${x.recupero}` : ''} · ${loadLbl(x.tipoCarico)}`);
   d.giorni.forEach((day, gi) => {
     h += `<div class="sec-h ed-sec" data-day="${gi}"><h3>Giornata ${day.g}</h3>${d.giorni.length > 1 ? `<div class="r"><button class="lk" data-delday="${gi}">Elimina giornata</button></div>` : ''}</div>
       <div class="ed-day"><label class="ed-name"><span class="cap">Nome</span><input data-dname="${gi}" value="${esc(day.nome)}" maxlength="40"></label>
@@ -264,7 +266,7 @@ export function renderSchedaEdit(id, ctx0) {
           <label>Minuti<input type="number" min="1" max="300" inputmode="numeric" data-f="minuti" value="${esc(x.minuti ?? '')}" placeholder="20"></label>
           <label>Intensità<select data-f="intensita">${INTENSITA.map(([v, l]) => `<option value="${v}" ${v === x.intensita ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         </div>` : `<div class="ed-grid">
-          <label>Serie<input type="number" min="1" max="10" inputmode="numeric" data-f="serie" value="${x.serie}"></label>
+          <label>Serie<input data-f="serie" inputmode="decimal" value="${x.serieSett && x.serieSett.length > 1 ? x.serieSett.join(' ') : x.serie}" placeholder="3" title="Un numero, oppure una serie per settimana: 3 3 4 4 4 4 5 2"></label>
           <label>Ripetizioni<input data-f="reps" value="${esc(x.reps)}" placeholder="8-10" inputmode="text"></label>
           <label>Recupero<select data-f="recupero"><option value="">—</option>${[...new Set([...RECUPERI, x.recupero].filter(Boolean))].map((r) => `<option ${r === x.recupero ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
           <label>Carico<select data-f="tipoCarico">${TIPI_CARICO.filter(([v]) => v !== 'cardio').map(([v, l]) => `<option value="${v}" ${v === x.tipoCarico ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -305,7 +307,12 @@ export function renderSchedaEdit(id, ctx0) {
     row.ontoggle = () => { if (row.open) openEx.add(x); else openEx.delete(x); };
     row.querySelectorAll('[data-f]').forEach((i) => {
       i.onchange = i.oninput = () => {
-        const f = i.dataset.f; x[f] = f === 'serie' ? num(i.value, 1, 10, x.serie) : i.value;
+        const f = i.dataset.f;
+        if (f === 'serie') {
+          // «3» = stesse serie ogni settimana; «3 3 4 4 4 4 5 2» = una per settimana
+          const l = (i.value.match(/\d+/g) || []).map((v) => Math.max(1, Math.min(10, +v))).slice(0, 26);
+          if (l.length) { x.serie = l[0]; x.serieSett = l.length > 1 ? l : null; }
+        } else x[f] = i.value;
         const sm = row.querySelector('summary small'), nb = row.querySelector('summary b');
         if (nb) nb.textContent = x.nome;
         if (sm) sm.textContent = rowSub(x);
