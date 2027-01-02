@@ -198,12 +198,20 @@ const ok = (m) => console.log('  ✓', m);
     (ex.settimane[0].diario.misure && ex.settimane[0].diario.misure[0] && ex.settimane[0].diario.misure[0].colonne.fianchi === 'I' && ex.misure.length === 1) ? ok('export contiene le misure con le colonne del diario') : bad('misure non esportate');
     (ex.tipo === 'palestra-export' && ex.settimane[0].diario.allenamento.length && ex.settimane[0].diario.allenamento.every((r) => /^[A-Z]+\d+$/.test(r.cella_carico) && r.carico > 0)) ? ok(`export settimana: ${ex.settimane[0].diario.allenamento.length} righe, celle ${ex.settimane[0].diario.allenamento[0].cella_carico}/${ex.settimane[0].diario.allenamento[0].cella_reps}`) : bad('export settimana malformato');
     (await p.$eval('#expw', (e) => e.selectedOptions[0].textContent)).includes('già esportata') ? ok('settimana segnata come esportata') : bad('settimana non segnata');
-    for (const per of ['mese', 'scheda', 'totale']) {
+    for (const per of ['mese', 'scheda', 'date', 'totale']) {
       await p.click(`[data-per="${per}"]`); await p.waitForTimeout(120);
       const [dp] = await Promise.all([p.waitForEvent('download'), p.click('#expShare')]); const pp = require('os').tmpdir() + `/palestra-${per}.json`; await dp.saveAs(pp);
       const e2 = JSON.parse(require('fs').readFileSync(pp, 'utf8'));
       (e2.periodo.tipo === per && e2.settimane.length >= 1 && (per === 'mese' ? e2.sessions.length >= 1 && e2.sessions.every((x) => x.data.slice(0, 7) === e2.periodo.chiave) : e2.sessions.length === nSess)) ? ok(`export ${per}: ${e2.periodo.etichetta}, ${e2.settimane.length} sett.`) : bad(`export ${per} malformato`);
     }
+    // periodo a date libere: un giorno solo prende la sua settimana intera
+    await p.click('[data-per="date"]'); await p.waitForTimeout(120);
+    const w1 = ex.settimane[0].settimana;
+    await p.fill('#expDal', w1.al); await p.$eval('#expDal', (e) => e.dispatchEvent(new Event('change'))); await p.waitForTimeout(120);
+    await p.fill('#expAl', w1.al); await p.$eval('#expAl', (e) => e.dispatchEvent(new Event('change'))); await p.waitForTimeout(120);
+    const [dd] = await Promise.all([p.waitForEvent('download'), p.click('#expShare')]); const dpth = require('os').tmpdir() + '/palestra-date1.json'; await dd.saveAs(dpth);
+    const e3 = JSON.parse(require('fs').readFileSync(dpth, 'utf8'));
+    (e3.periodo.tipo === 'date' && e3.settimane.length === 1 && e3.settimane[0].settimana.dal === w1.dal && /settimana intera/.test(await p.textContent('#expDateInfo'))) ? ok(`export date: ${e3.periodo.etichetta} → settimana dal ${w1.dal}`) : bad('export date libere malformato');
     await p.click('[data-per="settimana"]'); await p.waitForTimeout(120);
     await go('#/storico/allenamenti'); await p.click('[data-del]'); await p.waitForTimeout(150); await go('#/storico/impostazioni');
     await p.setInputFiles('#imp', wpath); await p.waitForTimeout(300);
