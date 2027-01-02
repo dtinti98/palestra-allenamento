@@ -1763,14 +1763,24 @@ function exportWeeksFor(per, key) {
   if (per === 'settimana') return ws.filter((m) => m === key);
   if (per === 'mese') return ws.filter((m) => m.startsWith(key));
   if (per === 'scheda') return ws.filter((m) => String(schedaOfWeek(m)) === key);
+  if (per === 'date') { const [dal, al] = key.split('_'); return ws.filter((m) => (!al || m <= al) && (!dal || addDays(m, 6) >= dal)); }
   return ws;
 }
+
+// periodo scelto a mano: dal giorno X al giorno Y (settimane intere che lo toccano)
+let expDal = null, expAl = null;
+const dateKey = () => {
+  const ws = exportWeeks();
+  let dal = expDal || (ws.length ? ws[ws.length - 1] : todayISO()), al = expAl || todayISO();
+  if (dal > al) [dal, al] = [al, dal];
+  return `${dal}_${al}`;
+};
 
 function buildExport(per, key) {
   const st = makeStats(DATA, S, todayISO());
   const weeks = exportWeeksFor(per, key).sort().map((m) => weekExport(m, st));
   const dal = weeks.length ? weeks[0].settimana.dal : null, al = weeks.length ? weeks[weeks.length - 1].settimana.al : null;
-  const etichetta = per === 'settimana' ? `settimana dal ${dShort(key)}` : per === 'mese' ? meseLabel(key) : per === 'scheda' ? `Scheda ${key} da inizio scheda` : 'tutti i dati dell\'app';
+  const etichetta = per === 'settimana' ? `settimana dal ${dShort(key)}` : per === 'mese' ? meseLabel(key) : per === 'scheda' ? `Scheda ${key} da inizio scheda` : per === 'date' ? `dal ${dShort(key.split('_')[0])} al ${dShort(key.split('_')[1])}` : 'tutti i dati dell\'app';
   return {
     tipo: 'palestra-export', versione: 2, creato: new Date().toISOString(),
     profilo: { sesso: S.settings.sesso || null, nascita: S.settings.nascita || null, eta: etaAl(S.settings.nascita), altezza: S.settings.altezza || null },
@@ -1784,7 +1794,7 @@ function buildExport(per, key) {
   };
 }
 
-const PERIODI = [['settimana', 'Settimana'], ['mese', 'Mese'], ['scheda', 'Da inizio scheda'], ['totale', 'Totale']];
+const PERIODI = [['settimana', 'Settimana'], ['mese', 'Mese'], ['scheda', 'Scheda'], ['date', 'Date'], ['totale', 'Totale']];
 let expPer = 'settimana', expCiclo = false;
 
 function exportHTML() {
@@ -1793,7 +1803,12 @@ function exportHTML() {
   if (!ws.length) h += `<div class="muted" style="font-size:14px">Quando registri allenamenti, pesate o misure nell'app, qui puoi esportarli in un file da darmi in chat per aggiornare diario e dashboard.</div>`;
   else {
     h += `<div class="segs" id="expp" role="group" aria-label="Periodo">${PERIODI.map(([v, t]) => `<button data-per="${v}" aria-pressed="${v === expPer}">${t}</button>`).join('')}</div>
-      <label id="expwl"${expPer === 'totale' ? ' hidden' : ''}>${{ settimana: 'Settimana', mese: 'Mese', scheda: 'Scheda', totale: '' }[expPer]}<select id="expw">${exportOptions(expPer).map((o) => `<option value="${o.v}">${o.t}</option>`).join('')}</select></label>
+      ${expPer === 'date' ? (() => {
+        const k = dateKey(), [dal, al] = k.split('_'), sw = exportWeeksFor('date', k).sort();
+        return `<label>Dal<input type="date" id="expDal" value="${dal}" max="${todayISO()}"></label>
+      <label>Al<input type="date" id="expAl" value="${al}" max="${todayISO()}"></label>
+      <div class="fine" id="expDateInfo">${sw.length ? `Prende ${sw.length === 1 ? 'la settimana intera' : `le ${sw.length} settimane intere`} che toccano queste date: dal ${dShort(sw[0])} al ${dShort(addDays(sw[sw.length - 1], 6))}${sw.every((m) => (S.exported || []).includes(m)) ? ' · già esportat' + (sw.length > 1 ? 'e' : 'a') : ''}.` : 'In queste date l\'app non ha allenamenti, pesate o misure.'}</div>`;
+      })() : `<label id="expwl"${expPer === 'totale' ? ' hidden' : ''}>${{ settimana: 'Settimana', mese: 'Mese', scheda: 'Scheda', totale: '' }[expPer]}<select id="expw">${exportOptions(expPer).map((o) => `<option value="${o.v}">${o.t}</option>`).join('')}</select></label>`}
       ${expPer === 'totale' ? `<div style="font-size:14px">${exportOptions('totale')[0].t}</div>` : ''}
       <p class="fine">Allenamenti e pesate del periodo, divisi per settimana, con le celle del diario da aggiornare. Caricalo nella chat del progetto.</p>
       ${CY.ciclo(S).on ? `<label class="cy-exp"><input type="checkbox" id="expCy" ${expCiclo ? 'checked' : ''}> Includi i dati del ciclo</label>` : ''}
@@ -1823,7 +1838,10 @@ async function deliverFile(name, obj) {
 
 function bindExport() {
   const sel = document.getElementById('expw');
-  const key = () => (expPer === 'totale' ? 'tutto' : sel.value);
+  const key = () => (expPer === 'totale' ? 'tutto' : expPer === 'date' ? dateKey() : sel.value);
+  const eDal = document.getElementById('expDal'), eAl = document.getElementById('expAl');
+  if (eDal) eDal.onchange = () => { expDal = eDal.value || null; route(); };
+  if (eAl) eAl.onchange = () => { expAl = eAl.value || null; route(); };
   $app.querySelectorAll('[data-per]').forEach((b) => { b.onclick = () => { expPer = b.dataset.per; route(); }; });
   const ecy = document.getElementById('expCy'); if (ecy) ecy.onchange = () => { expCiclo = ecy.checked; };
   const sh = document.getElementById('expShare');
