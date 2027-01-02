@@ -61,4 +61,5 @@ node tests/scheda-import.cjs # formato delle schede da importare (non serve il s
 node tests/corpo.cjs           # corpo da toccare in Esercizi
 node tests/casi-limite.cjs     # export con sole misure, import, promemoria, 320 px scuro
 node tests/cardio.cjs          # esercizi cardio: minuti e intensità in scheda, seduta, libero, export e import
+node tests/carichi-storico.cjs  # «Per braccio»: sedute di prima dimezzate una volta sola, settimana oltre la fine (non serve il server)
 ```

@@ -33,6 +33,8 @@ const ok = (m) => console.log('  ✓', m);
     await p.evaluate(() => localStorage.clear()); await go('');
     await p.setInputFiles('#imp', BACKUP); await p.waitForTimeout(400);
     (await p.$eval('#toast', (e) => e.textContent)).includes('2 schede') ? ok('import del backup dalla schermata iniziale') : bad('import backup: ' + await p.$eval('#toast', (e) => e.textContent));
+    // i test girano con la data vera: se l'ultima scheda del backup è già finita, si va avanti con quella (come «Vai avanti con questa»)
+    await p.evaluate(() => { const st = JSON.parse(localStorage.getItem('palestra.v1')); const sc = st.diario.schede[st.diario.schede.length - 1]; st.settings.continuaScheda = sc.id; localStorage.setItem('palestra.v1', JSON.stringify(st)); }); await p.reload(); await p.waitForTimeout(300);
     await go('');
     const days = await p.$$eval('a.day', (a) => a.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
     days.length === 4 ? ok('home: 4 giornate') : bad('home: giornate ' + days.length);
