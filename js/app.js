@@ -7,6 +7,7 @@ import { renderSchedeList, renderSchedaEdit, pickRow, catalog, guessLoad, ATTREZ
 import { lineChart, barChart, pairBars, initTips } from './charts.js';
 import { openCalc, ICON_CALC } from './calc.js';
 import * as CY from './ciclo.js';
+import { allineaCarichi, cambiaTipoCarico, riportaSettimaneOltre, nSettimane } from './carichi.js';
 import { ICO_PLAY, ICO_PAUSE, ICO_LINK, ICO_CHECK } from './icons.js';
 
 // ---------------------------------------------------------------- stato
@@ -26,8 +27,15 @@ function loadState() {
   return { sessions: [], pesate: [], misure: [], exported: [], current: null, settings: {} };
 }
 function save() {
+  allinea();
   setData();
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Impossibile salvare sul dispositivo'); }
+}
+
+// carichi nell'unità scelta per ogni esercizio (per braccio / somma) e sedute oltre la fine della scheda
+function allinea() {
+  if (!S.diario || !Array.isArray(S.diario.schede)) return 0;
+  return allineaCarichi(S.diario.schede, S.sessions) + riportaSettimaneOltre(S.diario.schede, S.sessions, S.settings.continuaScheda);
 }
 
 // ---------------------------------------------------------------- utilità
@@ -76,7 +84,9 @@ function weekFor(scheda, dateISO) {
 function curWeek(sch, today = todayISO()) {
   const auto = weekFor(sch, today);
   const a = S.settings.weekAdv;
-  return a && a.scheda === sch.id ? Math.max(auto, Math.min(a.week, sch.settimane.length)) : auto;
+  const w = a && a.scheda === sch.id ? Math.max(auto, Math.min(a.week, sch.settimane.length)) : auto;
+  // scheda finita: non si va oltre l'ultima settimana prevista, salvo «vai avanti con questa»
+  return sch.fine && S.settings.continuaScheda !== sch.id ? Math.min(w, nSettimane(sch)) : w;
 }
 // primo giorno di una settimana della scheda
 const weekStart = (sch, w) => sch.settimane[w - 1] || addDays(sch.settimane.find(Boolean) || sch.inizio, 7 * (w - 1));
@@ -301,9 +311,10 @@ function renderHome() {
   const done = doneDays(sch, week);
   const next = sch.giorni.find((g) => !done.has(g));
   const cur = S.current && S.sessions.find((s) => s.id === S.current);
-  const nSett = sch.fine ? Math.max(1, Math.round((Date.parse(sch.fine) - Date.parse(sch.inizio)) / 6048e5)) : sch.settimane.length;
+  const nSett = nSettimane(sch);
   const dLungo = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
-  const finita = !!sch.fine && today > sch.fine && S.settings.continuaScheda !== sch.id;
+  // finita: passata la data di fine e fatta l'ultima settimana (o passata un'altra settimana ancora)
+  const finita = !!sch.fine && today > sch.fine && S.settings.continuaScheda !== sch.id && (doneDays(sch, nSett).size >= sch.giorni.length || today > addDays(sch.fine, 7));
   const openHere = cur && !cur.libero && cur.scheda === sch.id && cur.settimana === week ? cur.giorno : null; // giornata aperta in questa settimana
   // testata a rivista
   let h = `<header class="mast"><div class="kick">Scheda ${sch.id} · ${week > nSett ? `${nSett} settimane, finita` : `settimana ${week} di ${nSett}`}</div>
@@ -628,7 +639,7 @@ function ensureRec(sess, e) {
       z = l ? Math.max(0, Math.round((l.carico - bwThen) * 4) / 4) : e.caricoIniziale ?? 0;
       c = null;
     }
-    sess.esercizi[e.id] = { saltato: false, serie: Array.from({ length: serieIn(e, sess.settimana) }, () => ({ carico: c, zavorra: z, reps: null, fatto: false })) };
+    sess.esercizi[e.id] = { saltato: false, tc: e.tipoCarico || 'machine', serie: Array.from({ length: serieIn(e, sess.settimana) }, () => ({ carico: c, zavorra: z, reps: null, fatto: false })) };
   }
   return sess.esercizi[e.id];
 }
@@ -796,7 +807,12 @@ function renderSession() {
   const ssOn = document.getElementById('ssOn');
   if (ssOn) ssOn.onclick = () => { setSsLink(sch.id, sess.giorno, exs, e.id, true); route(); };
   document.getElementById('list').onclick = () => showList(sess, exs);
-  $app.querySelectorAll('[data-lt]').forEach((b) => { b.onclick = () => { e.tipoCarico = b.dataset.lt; save(); route(); }; });
+  $app.querySelectorAll('[data-lt]').forEach((b) => { b.onclick = () => {
+    if (b.dataset.lt === e.tipoCarico) return;
+    const ch = cambiaTipoCarico(sch, e, b.dataset.lt, S.sessions, sess); // converte anche le volte scorse
+    save(); route();
+    if (ch) toast(`Volte scorse convertite: ${fmt(ch.esempio[0])} kg → ${fmt(ch.esempio[1])} kg ${ch.a === 'arm' ? 'per braccio' : 'in tutto'}`);
+  }; });
   if (!cardio) document.getElementById('calcBtn').onclick = () => {
     const k = isBw ? 'zavorra' : 'carico';
     const doneL = rec.serie.filter((x) => x.fatto && x[k] != null).map((x) => x[k]);
@@ -1891,6 +1907,7 @@ function route() {
 
 async function boot() {
   applyTheme();
+  if (allinea()) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage non disponibile */ } }
   setData();
   initTips();
   window.addEventListener('hashchange', () => { window.scrollTo(0, 0); route(); });
