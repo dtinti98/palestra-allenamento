@@ -70,7 +70,7 @@ La lettera della giornata (A, B, C…) non si scrive: la dà la posizione nella 
 |---|---|---|---|
 | `esercizio` | sì | **id del catalogo** (tabella sotto), es. `"bb_bench"` | — |
 | `nome` | no | nome da mostrare, se diverso da quello del catalogo | nome del catalogo |
-| `serie` | no | intero da 1 a 10 | 3 |
+| `serie` | no | intero da 1 a 10, oppure una lista con le serie **di ogni settimana** (es. `[3, 3, 4, 4, 4, 4, 5, 2]` per W1–W8) | 3 |
 | `ripetizioni` | sì (non per il cardio) | numero (`10`, `"10"`), intervallo (`"8-10"`) o `"max"` (serie a cedimento: l'app registra le ripetizioni fatte) | — |
 | `recupero` | no | **secondi** (`90`, `150`); accettati anche `"2:30"`, `"90s"`, `"2'"` | nessun recupero |
 | `tipoCarico` | no | come si legge il carico (sotto) | dedotto dal nome |
@@ -80,6 +80,8 @@ La lettera della giornata (A, B, C…) non si scrive: la dà la posizione nella 
 | `minuti` | solo cardio | durata prevista in minuti (es. `20`) | a tempo libero |
 | `intensita` | solo cardio | `"bassa"`, `"media"` o `"alta"` | `"media"` |
 | `muscoli` | solo se `esercizio` non è nel catalogo | `{ "primari": [...], "secondari": [...] }` | — |
+
+Con le serie per settimana l'app mostra e propone, in giornata e in seduta, le serie della settimana in corso; nell'editor il campo Serie si legge come `3 3 4 4 4 4 5 2` e si può correggere (un solo numero = serie uguali ogni settimana).
 
 Il recupero si scrive in secondi e l'app lo mostra nella sua notazione: 90 → 90″, 120 → 2′, 150 → 2′30″.
 
@@ -116,6 +118,7 @@ Sono solo avvisi (il file passa): `inizio` non di lunedì, attrezzo non tra quel
 ## Regole per chi converte una scheda
 
 - Un file per scheda, nome consigliato `scheda-<titolo>-<AAAA-MM-GG>.json`, UTF-8.
+- Serie che cambiano di settimana in settimana (colonne W1–W8): lista in `serie`, una voce per settimana, lunga quanto `settimane`. Se la lista è più corta, dalle settimane dopo valgono le serie della prima; oltre la fine della scheda pure.
 - Per ogni esercizio cercare l'id nel catalogo qui sotto; il nome scritto nella scheda originale va in `nome` solo se diverso.
 - Ripetizioni a piramide (12/10/8): intervallo `"8-12"` e la sequenza nelle `note`. Esercizi a tempo (plank 45″): `ripetizioni` 1 e il tempo nelle `note`.
 - Attrezzatura: se la scheda la indica (cintura, fasce, straps…) va in `attrezzatura` della giornata; altrimenti si deduce solo se è ovvia (zavorra per trazioni o dip zavorrati).

@@ -7,6 +7,15 @@ const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
 const avg = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : null);
 const r2 = (n) => (n == null ? null : Math.round(n * 100) / 100);
 
+// serie previste di un esercizio in una settimana della scheda: «serieSettimane» (una per settimana, come le colonne W1–W8)
+// se c'è, altrimenti «serie». Oltre l'ultima settimana indicata (scheda continuata) valgono le «serie» di base.
+export function serieIn(e, w) {
+  const a = e && e.serieSettimane;
+  return Array.isArray(a) && a.length && w >= 1 && w <= a.length && a[w - 1] ? a[w - 1] : e.serie;
+}
+// come si leggono: «3» oppure «3·3·4·4·4·4·5·2»
+export const serieTxt = (e) => (Array.isArray(e.serieSettimane) && e.serieSettimane.length > 1 ? e.serieSettimane.join('·') : `${e.serie}`);
+
 export function makeStats(DATA, S, today) {
   const first = [...DATA.pesate, ...(S.pesate || []), ...(S.misure || [])].map((x) => x.data).sort()[0] || today;
   const start = DATA.schede.length ? DATA.schede[0].inizio : iso(t(first) - ((new Date(first + 'T12:00:00Z').getUTCDay() + 6) % 7) * DAY);
@@ -54,8 +63,8 @@ export function makeStats(DATA, S, today) {
         const date = sch.settimane[w - 1];
         if (!date) continue;
         carichi.push({ scheda: sch.id, settimana: w, globale: gw(date), data: date, giorno: ex.giorno, esercizio: ex.nome, id: ex.id,
-          gruppo: ex.gruppo, riferimento: ex.riferimento, serie: ex.serie, ...v,
-          tonn: v.tonnApp ?? ex.serie * (v.reps ?? ex.reps) * v.carico * (ex.tipoCarico === 'arm' ? 2 : 1) });
+          gruppo: ex.gruppo, riferimento: ex.riferimento, serie: serieIn(ex, w), ...v,
+          tonn: v.tonnApp ?? serieIn(ex, w) * (v.reps ?? ex.reps) * v.carico * (ex.tipoCarico === 'arm' ? 2 : 1) });
       }
     }
   }

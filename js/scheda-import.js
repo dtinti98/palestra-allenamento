@@ -156,8 +156,18 @@ export function parseSchedaJSON(input, opts = {}) {
         return { id: null, nome: txt(x.nome).slice(0, 60) || title, key, serie: 1, reps: '', recupero: '', tipoCarico: 'cardio', minuti: minuti ?? '', intensita, ss: false, kg: null, note: txt(x.note).slice(0, 300) };
       }
 
-      const serie = x.serie === undefined ? 3 : x.serie;
-      if (!Number.isInteger(serie) || serie < 1 || serie > 10) errori.push(`${at} (${title}): "serie" deve essere un intero da 1 a 10.`);
+      // serie: un numero (uguale ogni settimana) o una lista con una voce per settimana, come le colonne W1–W8
+      let serieSett = null;
+      let serie = x.serie === undefined ? 3 : x.serie;
+      if (Array.isArray(serie)) {
+        const okL = serie.length >= 1 && serie.length <= 26 && serie.every((v) => Number.isInteger(v) && v >= 1 && v <= 10);
+        if (!okL) errori.push(`${at} (${title}): "serie" come lista vuole da 1 a 26 interi da 1 a 10, uno per settimana (es. [3, 3, 4, 4, 4, 4, 5, 2]).`);
+        else {
+          if (serie.length > 1) serieSett = [...serie];
+          if (serie.length > 1 && serie.length !== settimane) avvisi.push(`${at} (${title}): ${serie.length} valori di "serie" per ${settimane} settimane${serie.length < settimane ? `: dalla settimana ${serie.length + 1} valgono ${serie[0]} serie` : ', quelli in più sono ignorati'}.`);
+        }
+        serie = okL ? serie[0] : 3;
+      } else if (!Number.isInteger(serie) || serie < 1 || serie > 10) errori.push(`${at} (${title}): "serie" deve essere un intero da 1 a 10, o una lista con una voce per settimana.`);
       const reps = parseRipetizioni(x.ripetizioni);
       if (!reps) errori.push(`${at} (${title}): "ripetizioni" deve essere un numero (10), un intervallo ("8-10") o "max".`);
       const rec = parseRecupero(x.recupero);
@@ -172,7 +182,7 @@ export function parseSchedaJSON(input, opts = {}) {
       }
       labels.push(x.superserie === undefined || x.superserie === null || x.superserie === '' ? null : String(x.superserie));
       return {
-        id: null, nome: txt(x.nome).slice(0, 60) || title, key, serie: Number.isInteger(serie) ? serie : 3, reps: reps || '10',
+        id: null, nome: txt(x.nome).slice(0, 60) || title, key, serie: Number.isInteger(serie) ? serie : 3, serieSett, reps: reps || '10',
         recupero: rec.sec ? recuperoTxt(rec.sec) : '', tipoCarico, ss: false, kg, note: txt(x.note).slice(0, 300),
       };
     });

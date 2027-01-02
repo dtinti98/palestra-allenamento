@@ -27,7 +27,8 @@ const check = (cond, m) => (cond ? ok(m) : ko(m));
   check(d.giorni[2].esercizi[2].key === 'pressa_orizzontale', 'la bozza usa la chiave del nuovo esercizio');
   check(d.giorni[0].attrezzatura.length === 0 && d.giorni[1].attrezzatura.join() === 'cintura_zavorra,straps' && d.giorni[2].attrezzatura.join() === 'cintura,scarpe_squat', 'attrezzatura per giornata (anche col nome mostrato)');
   // le chiavi della bozza sono quelle dell'editor
-  check(JSON.stringify(Object.keys(panca).sort()) === JSON.stringify(['id', 'nome', 'key', 'serie', 'reps', 'recupero', 'tipoCarico', 'ss', 'kg', 'note'].sort()), 'campi della bozza come in editor.js (+ kg, note)');
+  check(JSON.stringify(Object.keys(panca).sort()) === JSON.stringify(['id', 'nome', 'key', 'serie', 'serieSett', 'reps', 'recupero', 'tipoCarico', 'ss', 'kg', 'note'].sort()), 'campi della bozza come in editor.js (+ kg, note)');
+  check(panca.serieSett === null, 'serie uguali ogni settimana: serieSett null');
 
   console.log('\n===== conversioni');
   check([30, 45, 60, 75, 90, 100, 120, 150, 180, 240].map(recuperoTxt).join(' ') === '30″ 45″ 60″ 75″ 90″ 100″ 2′ 2′30″ 3′ 4′', 'recupero: notazione dell\'app');
@@ -47,6 +48,13 @@ const check = (cond, m) => (cond ? ok(m) : ko(m));
   x = parseSchedaJSON(mini({ esercizio: 'pullup', serie: 4, ripetizioni: 'MAX' }), opts);
   check(x.ok && x.draft.giorni[0].esercizi[0].reps === 'max', 'ripetizioni «max» (serie a cedimento)');
 
+  x = parseSchedaJSON(mini({ esercizio: 'bb_bench', serie: [3, 3, 4, 4, 4, 4, 5, 2], ripetizioni: '6-8' }, { settimane: 8 }), opts);
+  check(x.ok && x.draft.giorni[0].esercizi[0].serie === 3 && x.draft.giorni[0].esercizi[0].serieSett.join() === '3,3,4,4,4,4,5,2' && !x.avvisi.length, 'serie per settimana: lista W1–W8');
+  x = parseSchedaJSON(mini({ esercizio: 'bb_bench', serie: [3, 4], ripetizioni: '6-8' }, { settimane: 8 }), opts);
+  check(x.ok && x.avvisi.some((a) => a.includes('dalla settimana 3')), 'serie per settimana più corta delle settimane: avviso');
+  x = parseSchedaJSON(mini({ esercizio: 'bb_bench', serie: [4], ripetizioni: '6-8' }), opts);
+  check(x.ok && x.draft.giorni[0].esercizi[0].serie === 4 && x.draft.giorni[0].esercizi[0].serieSett === null, 'lista con un solo valore = serie fisse');
+
   console.log('\n===== errori');
   const err = (inp, frase, m) => { const e = parseSchedaJSON(inp, opts); check(!e.ok && e.errori.some((t) => t.includes(frase)), m + (e.ok ? ' (accettato)' : `: ${e.errori[0]}`)); };
   err('{ non json', 'JSON valido', 'testo non JSON');
@@ -57,6 +65,7 @@ const check = (cond, m) => (cond ? ok(m) : ko(m));
   err(mini({ esercizio: 'db_curl', ripetizioni: 10, tipoCarico: 'kg' }), 'tipoCarico', 'tipoCarico sconosciuto');
   err(mini({ esercizio: 'db_curl', ripetizioni: 10, recupero: 'poco' }), 'recupero', 'recupero illeggibile');
   err({ formato: 'palestra-scheda', scheda: { titolo: 'T', giorni: [] } }, 'giorni', 'nessuna giornata');
+  err(mini({ esercizio: 'bb_bench', serie: [3, 0, 4], ripetizioni: 10 }), 'uno per settimana', 'serie per settimana con uno zero');
   err({ formato: 'palestra-scheda', scheda: { titolo: 'T', giorni: [{ nome: 'G', attrezzatura: ['x'.repeat(40)], esercizi: [{ esercizio: 'db_curl', ripetizioni: 10 }] }] } }, 'troppo lungo', 'attrezzo troppo lungo');
 
   console.log(bad ? `\n${bad} controlli falliti` : '\nTutto ok');
